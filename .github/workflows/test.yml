@@ -50,14 +50,13 @@ jobs:
 
   package:
     # Build the files that go to PyPI, install the wheel into a clean
-    # environment and run the demo with the default classifier. macOS is
-    # left out: mojolearn crashes on GitHub's hosted Macs.
+    # environment and run the demo with the default classifier.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     env:
       WHOWHEN_JOBS: 2
     steps:
