@@ -7,6 +7,9 @@ platforms = ["osx-arm64", "linux-64", "linux-aarch64"]
 
 [dependencies]
 mojo = "==1.2.0"
+# the Mojo runtime libraries the Mojolearn core library loads (libAsyncRTMojoBindings); the same
+# max-core as mojolearn's own environment
+max-core = "==26.7.0"
 
 [tasks]
 build = "bash mojo/build.sh"
