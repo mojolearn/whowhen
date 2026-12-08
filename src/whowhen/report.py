@@ -9,6 +9,7 @@ Leave ``time`` out for a table whose rows are not ordered in time:
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -197,10 +198,19 @@ def report(df: pd.DataFrame, unit: str, time: str | None = None,
     """
     if time is None and horizon is not None:
         raise ValueError("a horizon needs a time column")
-    panel = Panel(df, unit=unit, time=time, event=event)
     if isinstance(features, str):
         raise TypeError('features is a list of columns, ["whowhenall"], or '
                         'a dict of named lists')
+    from . import _native
+    if _scorer is None and _native.available():
+        raw = _native.run(df, unit, time, event, features=features, horizon=horizon,
+                          repeats=repeats, random=random, n_pairs=n_pairs,
+                          seed=pick_seed(None, random))
+        return _native.to_report(raw)
+    if os.environ.get("WHOWHEN_ENGINE") == "native":
+        raise RuntimeError("WHOWHEN_ENGINE=native, but libwhowhen or libmojolearn_core cannot "
+                           "be loaded (WHOWHEN_LIB, MOJOLEARN_CORE_LIB)")
+    panel = Panel(df, unit=unit, time=time, event=event)
     ranked = features is not None
     if features is None or list(features) == [ALL]:
         features = [c for c in panel.df.columns
