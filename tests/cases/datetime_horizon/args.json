@@ -1,0 +1,19 @@
+{
+ "unit": "unit",
+ "time": "t",
+ "event": "ev",
+ "features": [
+  "x1",
+  "x2",
+  "x3"
+ ],
+ "horizon": "12h",
+ "repeats": 2,
+ "n_pairs": 1500,
+ "random": false,
+ "seed": 0,
+ "datetime_columns": [
+  "t"
+ ],
+ "mojolearn_version": "0.9.1"
+}

@@ -1,0 +1,12 @@
+{
+ "unit": "unit",
+ "time": "t",
+ "event": "ev",
+ "features": null,
+ "repeats": 2,
+ "n_pairs": 1500,
+ "random": false,
+ "seed": 0,
+ "datetime_columns": [],
+ "mojolearn_version": "0.9.1"
+}

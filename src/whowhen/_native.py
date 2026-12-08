@@ -105,6 +105,16 @@ def _columns_of(panel, unit, time, event):
 def run(df: pd.DataFrame, unit: str, time, event, *, features, horizon, repeats: int, random: bool,
         n_pairs: int, seed: int, only=None) -> dict:
     """The report as the core returns it, floats decoded; raises what the core refuses with."""
+    text, panel = run_text(df, unit, time, event, features=features, horizon=horizon, repeats=repeats,
+                           random=random, n_pairs=n_pairs, seed=seed, only=only)
+    out = _decode(json.loads(text))
+    out["_panel"] = panel
+    return out
+
+
+def run_text(df: pd.DataFrame, unit: str, time, event, *, features, horizon, repeats: int, random: bool,
+             n_pairs: int, seed: int, only=None):
+    """(the core's report JSON text, the Panel); raises what the core refuses with."""
     from .panel import Panel
     lib = library()
     panel = Panel(df, unit=unit, time=time, event=event)
@@ -163,9 +173,7 @@ def run(df: pd.DataFrame, unit: str, time, event, *, features, horizon, repeats:
         if kind == "ValueError":
             raise ValueError(msg)
         raise RuntimeError(text)
-    out = _decode(json.loads(text))
-    out["_panel"] = panel
-    return out
+    return text, panel
 
 
 def _offset_value(panel, x):
