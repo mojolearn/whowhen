@@ -207,7 +207,7 @@ def report(df: pd.DataFrame, unit: str, time: str | None = None,
                           repeats=repeats, random=random, n_pairs=n_pairs,
                           seed=pick_seed(None, random))
         return _native.to_report(raw)
-    if os.environ.get("WHOWHEN_ENGINE") == "native":
+    if _scorer is None and os.environ.get("WHOWHEN_ENGINE") == "native":
         raise RuntimeError("WHOWHEN_ENGINE=native, but libwhowhen or libmojolearn_core cannot "
                            "be loaded (WHOWHEN_LIB, MOJOLEARN_CORE_LIB)")
     panel = Panel(df, unit=unit, time=time, event=event)
