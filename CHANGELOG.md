@@ -1,5 +1,12 @@
 # Changelog
 
+## (unreleased)
+
+- The checks run in a compiled core, libwhowhen (written in Mojo, with a C interface), on macOS on Apple silicon and on Linux x86-64 and arm64. It scores through mojolearn's core library. The report is the same, bit for bit, as the Python checks with the same classifier: the core follows numpy's random generator, sums, percentiles and stable sorting, scikit-learn's AUC and pandas' rounding of time gaps. `tests/native` checks this.
+- The Python checks stay, unchanged, for Windows, Intel Macs and any custom classifier. `WHOWHEN_ENGINE=python` selects them.
+- R, Julia, MATLAB/Octave and C++ packages (`r/`, `julia/`, `matlab/`, `cpp/`) call the same core and give the same report. Each replays the shared cases in `tests/cases`.
+- mojolearn is now the classifier on Linux arm64 as well.
+
 ## 0.3.1
 
 - Internal modules, classes and functions renamed to the standard terms: `pair_tests` (was `audit`), `validation` with `record_wise_validation` (was `overlap` with `overlap_check`), `time_only` with `time_only_baseline` (was `clock` with `clock_baseline`), `importance` with `column_importance` (was `columns` with `rank_columns`). `ww.report` and its results are unchanged.

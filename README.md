@@ -270,15 +270,42 @@ seed that run used.
 ## The classifier
 
 The checks use [mojolearn](https://github.com/mojolearn/mojolearn)'s
-`GradientBoosting` with oblivious (symmetric) trees. mojolearn ships
-wheels for macOS on Apple silicon and Linux on x86-64. On other
-platforms, including Windows, CatBoost is installed and used instead,
-with the same settings. The report names the whowhen version and DOI,
-and the classifier that ran with its version and, where the classifier
-declares one, its DOI.
+`GradientBoosting` with oblivious (symmetric) trees. On macOS on Apple
+silicon and on Linux (x86-64 and arm64), whowhen runs its checks in a
+compiled core, libwhowhen, which calls mojolearn's core library. On other
+platforms, including Windows and Intel Macs, the same checks run in
+Python and CatBoost is installed and used instead, with the same
+settings. The compiled core and the Python checks give the same numbers,
+bit for bit, with the same classifier. The report names the whowhen
+version and DOI, and the classifier that ran with its version and, where
+the classifier declares one, its DOI.
 
-Independent runs are spread across all cores. Set the `WHOWHEN_JOBS`
-environment variable to use fewer.
+The compiled core is used when it can be loaded and the classifier is the
+default one. Set `WHOWHEN_ENGINE=python` to use the Python checks
+anyway. `WHOWHEN_LIB` and `MOJOLEARN_CORE_LIB` name the two libraries
+when they are not where the installed packages put them.
+
+In the Python checks independent runs are spread across all cores; set
+the `WHOWHEN_JOBS` environment variable to use fewer. In the compiled
+core the cores are used inside each model fit.
+
+## Other languages
+
+R, Julia, MATLAB (and GNU Octave) and C++ call the same compiled core,
+so every language gets the same report, bit for bit.
+
+| Language | Package | Call |
+|---|---|---|
+| R | `r/whowhen` | `whowhen_report(df, unit = "patient_id", time = "hour", event = "sepsis")` |
+| Julia | `julia/Whowhen.jl` | `Whowhen.report(df; unit = "patient_id", time = "hour", event = "sepsis")` |
+| MATLAB, Octave | `matlab/whowhen` | `whowhen_report(data, 'unit', 'patient_id', 'time', 'hour', 'event', 'sepsis')` |
+| C++ | `cpp/include/whowhen.hpp` | `whowhen::report_json(table, options)` |
+| C | `include/whowhen.h` | `whowhen_report(...)` |
+
+Each package's README says how to install it. Until the libraries ship
+inside the packages, set `WHOWHEN_LIB` to libwhowhen (built with
+`pixi run build`) and `MOJOLEARN_CORE_LIB` to mojolearn's core library.
+Every package replays the shared cases in `tests/cases` against the core.
 
 ## Command line
 

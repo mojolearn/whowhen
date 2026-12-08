@@ -7,7 +7,8 @@ scorer). Both give the same numbers: the core reproduces numpy's random generato
 sums, scikit-learn's AUC and pandas' rounding bit for bit.
 
 The libraries are found by WHOWHEN_LIB (libwhowhen) and MOJOLEARN_CORE_LIB (libmojolearn_core), or
-next to this file in _lib/. WHOWHEN_ENGINE=python forces the Python checks; =native refuses to fall
+next to this file in _lib/ (a platform wheel carries libwhowhen there), or, for libmojolearn_core,
+inside the installed mojolearn package. WHOWHEN_ENGINE=python forces the Python checks; =native refuses to fall
 back.
 """
 from __future__ import annotations
@@ -40,8 +41,12 @@ def library() -> ctypes.CDLL | None:
     global _lib
     if _lib is None:
         path = _find("WHOWHEN_LIB", "libwhowhen")
-        if not path:
+        core = mojolearn_core()
+        if not path or not core:
             return None
+        # libmojolearn_core first: it brings the Mojo runtime libwhowhen links to, so the process
+        # holds one runtime and libwhowhen needs no search path of its own
+        ctypes.CDLL(core, mode=ctypes.RTLD_GLOBAL)
         lib = ctypes.CDLL(path)
         lib.whowhen_abi_version.restype = ctypes.c_int64
         if lib.whowhen_abi_version() != ABI:
@@ -55,7 +60,20 @@ def library() -> ctypes.CDLL | None:
 
 
 def mojolearn_core() -> str | None:
-    return _find("MOJOLEARN_CORE_LIB", "libmojolearn_core")
+    """MOJOLEARN_CORE_LIB, else _lib/ beside this file, else the CPU core library inside an installed
+    mojolearn package (where its wheel carries one)."""
+    p = _find("MOJOLEARN_CORE_LIB", "libmojolearn_core")
+    if p:
+        return p
+    import importlib.util
+    spec = importlib.util.find_spec("mojolearn")
+    if spec is None or not spec.submodule_search_locations:
+        return None
+    for root in spec.submodule_search_locations:
+        hits = sorted(Path(root).rglob(f"libmojolearn_core.{_EXT}"))
+        if hits:
+            return str(hits[0])
+    return None
 
 
 def available() -> bool:

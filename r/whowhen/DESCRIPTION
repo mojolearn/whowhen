@@ -3,7 +3,7 @@ Type: Package
 Title: Check Repeated-Measures Tables for Unit and Time Leakage
 Version: 0.3.1
 Authors@R: person("Andrew", "Hendel", role = c("aut", "cre"),
-    email = "MAINTAINER-EMAIL-OWED@example.invalid",
+    email = "ajhendel@mojolearn.org",
     comment = c(ORCID = "0009-0000-9877-3623"))
 Description: Checks a table of repeated observations per unit for two signals a
     model can exploit without predicting anything: can a row be matched to its
