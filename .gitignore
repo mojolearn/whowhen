@@ -13,3 +13,4 @@ r/whowhen/src/*.so
 matlab/whowhen/private/*.mex
 julia/Whowhen.jl/Manifest.toml
 .pixi/
+cpp/build/

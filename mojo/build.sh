@@ -15,7 +15,9 @@ case "$(uname -s)" in Darwin) ext=dylib; origin='@loader_path' ;; *) ext=so; ori
 jobs="${WHOWHEN_BUILD_JOBS:-1}"
 mkdir -p "$here/build"
 cmd="cd '$here/mojo' && mojo build -j $jobs --fp-mode contract=off --emit shared-lib -Xlinker -rpath -Xlinker $origin -I . -o '$here/build/libwhowhen.$ext' whowhen_capi.mojo"
-if command -v mojo >/dev/null 2>&1; then
+# Inside the pixi environment (pixi run build) mojo is already set up; otherwise go through pixi,
+# which activates it: a mojo binary found on PATH alone cannot locate its standard library.
+if [ -n "${PIXI_ENVIRONMENT_NAME:-}" ]; then
     bash -c "$cmd"
 else
     (cd "$here" && pixi run bash -c "$cmd")
