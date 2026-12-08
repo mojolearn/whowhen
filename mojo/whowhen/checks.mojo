@@ -7,6 +7,7 @@ from whowhen.rng import Generator
 from whowhen.scorer import Scorer
 from whowhen.stats import auc, bootstrap_auc
 from whowhen.util import np_mean, percentile, unique_sorted_int, argsort_stable
+from whowhen.parallel import run_tasks
 
 comptime REID = 0
 comptime TIME_ORDER = 1
@@ -323,13 +324,32 @@ def pair_tests(mut p: Panel, set_names: List[String], sets: List[List[Int]], whi
     var set_cols = List[List[Int]]()
     for s in sets:
         set_cols.append(positions(reid if have_reid else plain, s))
+    # one task per (test, repeat), every task independent: run them across the cores
+    var task_kind = List[Int]()
+    var task_k = List[Int]()
     var runs = List[Run]()
     for kind in which:
         for k in range(repeats):
-            if kind == REID:
-                runs.append(one_seed(reid, kind, k, seed, set_cols, lo, hi, n_pairs, 20, n_boot, scorer))
+            task_kind.append(kind)
+            task_k.append(k)
+            runs.append(Run(kind, k))
+    var errs = List[String](length=len(runs), fill=String(""))
+
+    def task(i: Int) {mut runs, mut errs, imm task_kind, imm task_k, imm reid, imm plain, imm set_cols, imm scorer,
+                       imm seed, imm lo, imm hi, imm n_pairs, imm n_boot}:
+        try:
+            if task_kind[i] == REID:
+                runs[i] = one_seed(reid, task_kind[i], task_k[i], seed, set_cols, lo, hi, n_pairs, 20, n_boot, scorer)
             else:
-                runs.append(one_seed(plain, kind, k, seed, set_cols, lo, hi, n_pairs, 20, n_boot, scorer))
+                runs[i] = one_seed(plain, task_kind[i], task_k[i], seed, set_cols, lo, hi, n_pairs, 20, n_boot,
+                                   scorer)
+        except e:
+            errs[i] = String(e)
+
+    run_tasks(task, len(runs))
+    for i in range(len(errs)):
+        if errs[i].byte_length() > 0:
+            raise Error(errs[i])
     var out = PairTestsOut()
     for kind in which:
         out.kinds.append(kind)
