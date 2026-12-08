@@ -292,7 +292,10 @@ core the cores are used inside each model fit.
 ## Other languages
 
 R, Julia, MATLAB (and GNU Octave) and C++ call the same compiled core,
-so every language gets the same report, bit for bit.
+so every language gets the same report, bit for bit. The core runs on
+macOS on Apple silicon and on Linux (x86-64 and arm64), so these packages
+do too. On Windows only the Python package is supported, through its
+Python checks; the other languages run on Windows under WSL, as on Linux.
 
 | Language | Package | Call |
 |---|---|---|
