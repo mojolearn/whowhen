@@ -1,0 +1,25 @@
+name = "Whowhen"
+uuid = "8f3c2a61-5d4e-4b7a-9c1e-2f6d8a0b3e57"
+authors = ["Andrew Hendel"]
+version = "0.1.0"
+
+[deps]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+Tables = "bd369af6-aec1-5ad0-b16a-f7cc5008161c"
+
+[compat]
+CSV = "0.10"
+DataFrames = "1"
+JSON3 = "1"
+Tables = "1"
+julia = "1.9"
+
+[extras]
+CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"
+DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test", "CSV", "DataFrames"]

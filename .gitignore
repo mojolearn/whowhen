@@ -8,3 +8,7 @@ whowhen_demo/
 *.parquet
 .coverage
 build/
+r/whowhen/src/*.o
+r/whowhen/src/*.so
+matlab/whowhen/private/*.mex
+julia/Whowhen.jl/Manifest.toml

@@ -1,0 +1,21 @@
+Package: whowhen
+Type: Package
+Title: Check Repeated-Measures Tables for Unit and Time Leakage
+Version: 0.3.1
+Authors@R: person("Andrew", "Hendel", role = c("aut", "cre"),
+    email = "MAINTAINER-EMAIL-OWED@example.invalid",
+    comment = c(ORCID = "0009-0000-9877-3623"))
+Description: Checks a table of repeated observations per unit for two signals a
+    model can exploit without predicting anything: can a row be matched to its
+    unit (re-identification), and can two rows of one unit be put in time order.
+    A thin front end over the compiled whowhen core library (libwhowhen), loaded
+    at run time, so R gets the same numbers as every other language, bit for bit.
+License: Apache License (== 2.0)
+Encoding: UTF-8
+Imports: jsonlite, stats, utils
+Suggests: testthat (>= 3.0.0)
+Config/testthat/edition: 3
+NeedsCompilation: yes
+SystemRequirements: libwhowhen and libmojolearn_core (shared libraries, found
+    at run time through the WHOWHEN_LIB and MOJOLEARN_CORE_LIB environment
+    variables); dlopen (macOS or Linux)

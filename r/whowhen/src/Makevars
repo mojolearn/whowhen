@@ -1,0 +1,2 @@
+# dlopen/dlsym: in libc on macOS and glibc >= 2.34, in libdl before that. No link to libwhowhen.
+PKG_LIBS = -ldl
