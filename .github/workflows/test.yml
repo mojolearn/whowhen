@@ -99,7 +99,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check the core against numpy
+        # whowhen without its classifier dependency: these checks do not fit a model, and mojolearn
+        # has no Linux arm64 wheel yet (RELEASING.md)
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[test]"
+          pip install --no-deps -e .
+          pip install numpy pandas scikit-learn joblib threadpoolctl pytest pyarrow
           python -m pytest -q -rs tests/native
