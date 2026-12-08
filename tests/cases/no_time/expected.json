@@ -35,6 +35,7 @@
   "out_of_time": "no time column was given",
   "time_only": "no time column was given"
  },
+ "text": "whowhen report: 60 units, 3 columns checked, 2 repeats\nre-identification controls are matched on: event status, site\nwhowhen 0.3.1 (doi:10.5281/zenodo.24406266)\nscorer: mojolearn.GradientBoosting 0.9.1 (doi:10.5281/zenodo.22068632)\n\nre-identification test (AUC; 0.5 = no signal)\nfeatures  auc    lo    hi  lowest_run  highest_run  test_rows\n     all 0.75 0.587 0.878       0.745        0.755        708\n\ncolumn importance, re-identification test\ncolumn  single_column_auc  drop_column_importance  all_columns_auc\n    x1              0.748                   0.265             0.75\n    x3              0.516                  -0.002             0.75\n    x2              0.500                   0.008             0.75\n\nrecord-wise vs subject-wise validation (2 repeats, split: a random half of each test unit's rows is tested, scorer: mojolearn.GradientBoosting)\n  AUC record-wise  0.418\n  AUC subject-wise 0.425\n  gap              -0.007  [-0.078, +0.065]\n\nnot run:\n  by_gap: no time column was given\n  temporal_split: no time column was given\n  out_of_time: no time column was given\n  time_only: no time column was given",
  "pair_tests": {
   "scorer": {
    "name": "mojolearn.GradientBoosting",

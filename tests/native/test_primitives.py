@@ -102,3 +102,70 @@ def test_sum_percentile_argsort(lib):
         idx = np.zeros(n, np.int64)
         assert lib.whowhen_test_numeric(2, a.ctypes.data, n, 0.0, idx.ctypes.data) == 0
         assert np.array_equal(idx, np.argsort(a, kind="stable")), n
+
+
+def _fmt(lib, op, x=0.0, n=0):
+    lib.whowhen_test_fmt.restype = ctypes.c_int64
+    lib.whowhen_test_fmt.argtypes = [ctypes.c_int64, ctypes.c_double, ctypes.c_int64, ctypes.c_int64,
+                                     ctypes.c_int64]
+    lib.whowhen_free.argtypes = [ctypes.c_int64]
+    p, ln = ctypes.c_int64(0), ctypes.c_int64(0)
+    assert lib.whowhen_test_fmt(op, x, n, ctypes.addressof(p), ctypes.addressof(ln)) == 0
+    s = ctypes.string_at(p.value, ln.value).decode()
+    lib.whowhen_free(p.value)
+    return s
+
+
+def _doubles():
+    rng = np.random.default_rng(11)
+    out = [0.0, -0.0, 1.0, 0.1, 0.3, 1e16, 1e15, 123456789.0, 1e-4, 1e-5, 0.30000000000000004, 2.75, 4.5,
+           5e-324, 2.2250738585072014e-308, 1.7976931348623157e308, 0.0005, 0.0015, 0.0025, -0.0005, 2**52 + 0.5,
+           9007199254740993.0, 0.1 + 0.2, 1 / 3, 2 / 3]
+    out += list(rng.random(300))
+    out += list(rng.normal(0, 0.05, 300))
+    out += list(rng.random(200) * 10.0 ** rng.integers(-12, 20, 200))
+    out += [k / 1000 + 0.0005 for k in range(-50, 50)]
+    out += list(np.frombuffer(rng.integers(0, 2**63, 200, dtype=np.int64).tobytes(), np.float64))
+    return [float(x) for x in out if np.isfinite(x)]
+
+
+def test_text_formats(lib):
+    import pandas as pd
+    for x in _doubles():
+        assert _fmt(lib, 0, x) == repr(x), x
+        if abs(x) < 1e12:
+            assert _fmt(lib, 1, x) == format(x, ".3f"), x
+            assert _fmt(lib, 2, x) == format(x, "+.3f"), x
+            assert _fmt(lib, 5, x) == "%.3f" % np.round(x, 3), x
+    rng = np.random.default_rng(5)
+    ns = [0, 1, 500, 1500000000, 90 * 10**9, 6 * 3600 * 10**9, 86400 * 10**9 * 3 + 5, -10**9, -1,
+          -86400 * 10**9, -86400 * 10**9 - 1]
+    ns += [int(v) for v in rng.integers(-10**15, 10**15, 300)]
+    ns += [int(v) * 1000 for v in rng.integers(-10**12, 10**12, 100)]
+    for v in ns:
+        assert _fmt(lib, 3, n=v) == str(pd.Timedelta(v, unit="ns")), v
+    for v in [0, 7, 999, 1000, 123456, -98765432, 10**15]:
+        assert _fmt(lib, 4, n=v) == format(v, ","), v
+
+
+def test_duration(lib):
+    import pandas as pd
+    lib.whowhen_test_duration.restype = ctypes.c_int64
+    lib.whowhen_test_duration.argtypes = [ctypes.c_int64] * 5
+    ok = ["12h", "90min", "45s", "30D", "2W", "1.5h", "1h30min", "500ms", "10us", "100ns", "1 days", "2 hours",
+          "0.5D", "3d", "1m", "7 minutes", "1.25s", "2w", "36h", "0.001s"]
+    for s in ok + ["1M", "1Y", "1y", "1T", "x"]:
+        b = s.encode()
+        buf = ctypes.create_string_buffer(b, len(b) + 1)
+        out = np.zeros(1, np.int64)
+        p, ln = ctypes.c_int64(0), ctypes.c_int64(0)
+        code = lib.whowhen_test_duration(ctypes.addressof(buf), len(b), out.ctypes.data, ctypes.addressof(p),
+                                         ctypes.addressof(ln))
+        msg = ctypes.string_at(p.value, ln.value).decode()
+        lib.whowhen_free(p.value)
+        try:
+            want = pd.Timedelta(s).value
+        except ValueError as e:
+            assert code == 1 and msg == "ValueError: " + str(e), (s, msg, str(e))
+            continue
+        assert code == 0 and int(out[0]) == want, (s, msg, int(out[0]), want)

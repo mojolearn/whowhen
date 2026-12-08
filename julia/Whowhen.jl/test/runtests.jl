@@ -69,24 +69,21 @@ _features(f::AbstractVector) = String[string(x) for x in f]
     @test labels == ["1.0", "3.0"] && codes == [1, 0, 1]
     @test_throws ArgumentError W._unit_codes(["a", missing], "u")
 
-    # Panel order: duplicates dropped (first kept), stable sort by (unit, time), NaN last
-    @test W._panel_order(Int64[1, 0, 1, 0, 0], [2.0, NaN, 1.0, 1.0, 1.0]) == [4, 2, 3, 1]
-    @test W._panel_order(Int64[1, 0, 1, 0], nothing) == [2, 4, 1, 3]
-
     # time and horizon
     t, dt = W._time_values(["2024-01-01T06:00:00", missing], "t")
     @test dt && t[1] == 1704088800 * 10^9 && t[2] == typemin(Int64)
     @test W._time_values([Date(1970, 1, 2)], "t")[1] == [86_400 * 10^9]
-    @test W._horizon_value("12h", true, "t") === 4.32e13
-    @test W._horizon_value("90min", true, "t") === 5.4e12
-    @test W._horizon_value("2W", true, "t") === 1.2096e15
-    @test W._horizon_value("30D", true, "t") === 2.592e15
-    @test W._horizon_value("500ms", true, "t") === 5.0e8
-    @test W._horizon_value(Hour(12), true, "t") === 4.32e13
-    @test_throws ArgumentError W._horizon_value("1M", true, "t")
-    @test_throws ArgumentError W._horizon_value(Month(1), true, "t")
-    @test_throws ArgumentError W._horizon_value(12, true, "t")
-    @test W._horizon_value(12, false, "t") === 12.0
+
+    # the horizon goes as the user wrote it; the core reads it
+    @test W._request(W._horizon_members("12h", true, "t")) == """{"horizon": "12h"}"""
+    @test W._request(W._horizon_members(12, false, "t")) == """{"horizon": "f64:4028000000000000"}"""
+    @test W._request(W._horizon_members(Hour(12), true, "t")) ==
+          "{\"horizon\": \"f64:42c3a52453c00000\", \"horizon_value\": \"f64:42c3a52453c00000\", " *
+          "\"horizon_text\": \"12 hours\"}"
+    @test W._unf64(last(W._horizon_members(Hour(12), true, "t")[1])) === 4.32e13
+    @test W._unf64(last(W._horizon_members(Hour(1) + Minute(30), true, "t")[1])) === 5.4e12
+    @test_throws ArgumentError W._horizon_members(Month(1), true, "t")
+    @test_throws ArgumentError W._horizon_members(Hour(12), false, "t")
 
     # columns: text as codes in order of first appearance, missing as NaN
     v, num = W._column_values(["b", missing, "a", "b"])
@@ -135,7 +132,8 @@ end
                 diff = differences(r.data, expected)
                 isempty(diff) || @info "$name differs" first(diff, 20)
                 @test isempty(diff)
-                @test !isempty(sprint(show, MIME("text/plain"), r))
+                @test haskey(expected, "text")
+                @test sprint(show, MIME("text/plain"), r) == get(expected, "text", nothing)
             end
         end
     end

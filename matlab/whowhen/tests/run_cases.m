@@ -1,6 +1,6 @@
 % RUN_CASES  Replay whowhen's shared cases (tests/cases/<name>/{table.csv,args.json,expected.json})
 %   through whowhen_report and require the decoded report to equal expected.json member by member,
-%   every double bit for bit. Prints PASS/FAIL per case and raises an error (non-zero exit under
+%   every double bit for bit, and its printed text (rep.text) to equal expected.json's text. Prints PASS/FAIL per case and raises an error (non-zero exit under
 %   octave --eval) when any case fails. The cases directory is WHOWHEN_CASES, else
 %   <repo>/tests/cases relative to this file. Needs WHOWHEN_LIB and MOJOLEARN_CORE_LIB (README.md)
 %   and a built MEX (build_whowhen).
@@ -49,6 +49,9 @@ for ww_k = 1:numel(ww_list)
     ww_got = whowhen_report(ww_data, ww_call{:});
     ww_want = whowhen_decode(jsondecode(fileread(fullfile(ww_dir, 'expected.json'))));
     ww_msgs = whowhen_compare(ww_got, ww_want, 'report');
+    if ~isfield(ww_got, 'text') || ~isfield(ww_want, 'text') || ~strcmp(ww_got.text, ww_want.text)
+      ww_msgs{end + 1} = 'report.text: the printed report differs from expected.json''s text';
+    end
   catch ww_err
     ww_msgs = {['error: ' ww_err.message]};
   end

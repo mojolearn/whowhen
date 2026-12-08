@@ -159,32 +159,7 @@ function _unit_codes(col::AbstractVector, name::String)
     return codes, labels
 end
 
-_tless(a::Float64, b::Float64) = (a < b) || (!isnan(a) && isnan(b))   # NaN last, -0.0 == 0.0
 const _NAT = typemin(Int64)
-_tless(a::Int64, b::Int64) = a != _NAT && (b == _NAT || a < b)        # NaT last
-_tkey(x::Float64) = isnan(x) ? NaN : (x == 0 ? 0.0 : x)
-_tkey(x::Int64) = x
-
-"""The rows in the order whowhen's Panel leaves them: with a time column, repeated (unit, time)
-rows dropped (the first kept) and the rest stably sorted by (unit, time); without one, stably sorted
-by unit."""
-function _panel_order(codes::Vector{Int64}, t)
-    n = length(codes)
-    if t === nothing
-        return sort(collect(1:n); alg=MergeSort, by=i -> codes[i])
-    end
-    seen = Set{Tuple{Int64,eltype(t)}}()
-    keep = Int[]
-    for i in 1:n
-        k = (codes[i], _tkey(t[i]))
-        if !(k in seen)
-            push!(seen, k)
-            push!(keep, i)
-        end
-    end
-    lt = (a, b) -> codes[a] < codes[b] || (codes[a] == codes[b] && _tless(t[a], t[b]))
-    return sort(keep; alg=MergeSort, lt=lt)
-end
 
 function _to_datetime(v, name)
     v isa DateTime && return v
@@ -247,83 +222,34 @@ function _column_values(col::AbstractVector)
     return out, false
 end
 
+
 # Horizon -----------------------------------------------------------------------------------------
 
-const _NS_PER = Dict{String,Int64}(
-    "ns" => 1, "nanosecond" => 1, "nanoseconds" => 1,
-    "us" => 1_000, "µs" => 1_000, "microsecond" => 1_000, "microseconds" => 1_000,
-    "ms" => 1_000_000, "millisecond" => 1_000_000, "milliseconds" => 1_000_000,
-    "s" => 1_000_000_000, "sec" => 1_000_000_000, "second" => 1_000_000_000,
-    "seconds" => 1_000_000_000,
-    "m" => 60_000_000_000, "min" => 60_000_000_000, "minute" => 60_000_000_000,
-    "minutes" => 60_000_000_000,
-    "h" => 3_600_000_000_000, "hr" => 3_600_000_000_000, "hour" => 3_600_000_000_000,
-    "hours" => 3_600_000_000_000,
-    "d" => 86_400_000_000_000, "day" => 86_400_000_000_000, "days" => 86_400_000_000_000,
-    "w" => 604_800_000_000_000, "week" => 604_800_000_000_000, "weeks" => 604_800_000_000_000,
-)
-const _VARIABLE = Set(["M", "Y", "y", "month", "months", "year", "years", "Q", "q", "quarter",
-                       "quarters"])
-
-function _refuse_variable(text)
-    throw(ArgumentError("horizon $(repr(text)): months and years are refused because their " *
-                        "length varies; give days or weeks"))
-end
-
-"""Nanoseconds of a duration written like pandas.Timedelta: "45s", "90min", "12h", "30D", "2W",
-"500ms", "1h30min"."""
-function _parse_duration(text::AbstractString)
-    s = strip(text)
-    neg = startswith(s, "-")
-    s = lstrip(s, ['+', '-'])
-    total = Int128(0)
-    pos = 1
-    re = r"\G\s*(\d*\.?\d+)\s*([A-Za-zµ]+)\s*"
-    while pos <= ncodeunits(s)
-        m = match(re, s, pos)
-        m === nothing && throw(ArgumentError("horizon $(repr(text)): give a number and a unit, " *
-                                             "for example \"12h\", \"30D\" or \"90min\""))
-        num, unit = m.captures[1], m.captures[2]
-        unit in _VARIABLE && _refuse_variable(text)
-        u = get(_NS_PER, unit, get(_NS_PER, lowercase(unit), nothing))
-        u === nothing && throw(ArgumentError("horizon $(repr(text)): unknown unit $(repr(unit))"))
-        ip, fp = occursin('.', num) ? split(num, '.') : (num, "")
-        mant = parse(Int128, isempty(ip * fp) ? "0" : ip * fp)
-        total += div(mant * u, Int128(10)^length(fp), RoundNearest)
-        pos += ncodeunits(m.match)
+"""The request members for a horizon, as the user wrote it; the core reads it (`"12h"`, `"30D"`,
+`"90min"` for a datetime column, a number for a numeric one) and refuses what it cannot read. A
+`Dates.Period` is sent as its exact nanoseconds in `"horizon_value"`, which the core takes as already
+in the time column's scale, so it is refused for a numeric time column."""
+function _horizon_members(h, datetime::Bool, time_name)
+    h isa AbstractString && return Pair{String,Any}["horizon" => String(h)]
+    h isa Real && return Pair{String,Any}["horizon" => _f64(h)]
+    if h isa Union{Dates.Period,Dates.CompoundPeriod}
+        datetime || time_name === nothing ||
+            throw(ArgumentError("time column $(repr(time_name)) is numeric, so the horizon is a " *
+                                "number in its scale; got $(repr(h))"))
+        ns = _f64(_period_ns(h))
+        return Pair{String,Any}["horizon" => ns, "horizon_value" => ns, "horizon_text" => string(h)]
     end
-    return Int64(neg ? -total : total)
+    throw(ArgumentError("horizon must be text such as \"12h\", a number or a Dates.Period; " *
+                        "got $(typeof(h))"))
 end
 
 function _period_ns(p::Dates.Period)
-    (p isa Dates.Month || p isa Dates.Year || p isa Dates.Quarter) && _refuse_variable(string(p))
+    (p isa Dates.Month || p isa Dates.Year || p isa Dates.Quarter) &&
+        throw(ArgumentError("horizon $(repr(string(p))): months and years are refused because " *
+                            "their length varies; give days or weeks"))
     return Dates.value(convert(Nanosecond, p))
 end
 _period_ns(p::Dates.CompoundPeriod) = sum(_period_ns, p.periods; init=Int64(0))
-
-"""The horizon in the time column's scale (nanoseconds for a datetime column), as Float64."""
-function _horizon_value(h, datetime::Bool, time_name)
-    if datetime
-        h isa Real && throw(ArgumentError(
-            "time column $(repr(time_name)) is a datetime, so offsets need a unit, for example " *
-            "\"6h\" or \"30D\"; got $(repr(h))"))
-        h isa AbstractString && return Float64(_parse_duration(h))
-        h isa Union{Dates.Period,Dates.CompoundPeriod} && return Float64(_period_ns(h))
-        throw(ArgumentError("horizon must be text such as \"12h\" or a Dates.Period; got $(typeof(h))"))
-    end
-    h isa Real && return Float64(h)
-    if h isa AbstractString
-        v = tryparse(Float64, strip(h))
-        v === nothing && throw(ArgumentError("could not convert string to float: $(repr(h))"))
-        return v
-    end
-    throw(ArgumentError("time column $(repr(time_name)) is numeric, so the horizon is a number " *
-                        "in its scale; got $(typeof(h))"))
-end
-
-_horizon_text(h::AbstractString) = String(h)
-_horizon_text(h::Real) = _pystr(h)
-_horizon_text(h) = string(h)
 
 # Features ----------------------------------------------------------------------------------------
 
@@ -383,7 +309,8 @@ float decoded to its exact `Float64` (members `"scorer"`, `"info"`, `"skipped"` 
 that ran: `"pair_tests"`, `"by_gap"`, `"importance"`, `"record_wise"`, `"temporal_split"`,
 `"out_of_time"`, `"time_only"`). `r["info"]`, `keys(r)` and `haskey(r, k)` reach into it. Offsets
 (`info.offset`, `by_gap[].gap_lo/gap_hi`) are in the time column's scale: nanoseconds for a
-datetime column (`r.datetime`). `r.text` is the core's JSON as it came.
+datetime column (`r.datetime`). `r["text"]` is the whole printed report, exactly as Python prints
+it, and is what `show` prints. `r.text` is the core's JSON as it came.
 """
 struct Report
     data::Dict{String,Any}
@@ -402,9 +329,10 @@ Base.get(r::Report, k::AbstractString, default) = get(r.data, k, default)
 
 Run every whowhen check the table supports, in the compiled core.
 
-- `table`: any Tables.jl table, one row per observation. Columns other than `unit`, `time` and
-  `event` are the candidate features, in the table's order: numeric and logical columns as their
-  values (missing as NaN), any other column (text, categories) as codes.
+- `table`: any Tables.jl table, one row per observation, in any order. The core drops repeated
+  (unit, time) rows, keeping the first, and sorts by (unit, time) itself. Columns other than `unit`,
+  `time` and `event` are the candidate features, in the table's order: numeric and logical columns
+  as their values (missing as NaN), any other column (text, categories) as codes.
 - `unit`: the column naming the unit (numbers or text, no missing values).
 - `time`: the column giving when the row was observed, or `nothing` when rows are not ordered in
   time. Numbers are used in their own scale; `Date`, `DateTime` and ISO 8601 text
@@ -416,8 +344,9 @@ Run every whowhen check the table supports, in the compiled core.
   plain `Dict` has no order, so its keys are sorted.
 - `horizon`: for forecasting tasks, how far ahead the event is predicted, in the time column's
   scale: a number, or for a datetime column text with a unit (`"45s"`, `"90min"`, `"12h"`, `"30D"`,
-  `"2W"`, `"500ms"`, `"10us"`, `"1ns"`) or a `Dates.Period`. Months and years are refused because
-  their length varies.
+  `"2W"`, `"500ms"`, `"10us"`, `"1ns"`, read by the core as pandas.Timedelta reads it) or a
+  `Dates.Period` (sent as its exact nanoseconds). Months and years are refused because their length
+  varies.
 - `repeats`: how many times every check is run.
 - `random`: draw held-out units at random instead of the fixed groups; a fresh seed in `[0, 2^31)`
   is drawn and recorded in the report.
@@ -440,20 +369,17 @@ function report(table; unit, time=nothing, event=nothing, features=nothing, hori
     end
     getcol(name) = collect(Tables.getcolumn(cols, Symbol(name)))
 
-    codes, labels = _unit_codes(getcol(unit_name), unit_name)
-    t_all, datetime = time_name === nothing ? (nothing, false) : _time_values(getcol(time_name), time_name)
-    order = _panel_order(codes, t_all)
-    n = length(order)
-
-    unit_arr = codes[order]
-    t_arr = t_all === nothing ? nothing : t_all[order]
-    e_arr = event_name === nothing ? nothing : _event_values(getcol(event_name), event_name)[order]
+    # Rows go as they are: the core drops repeated (unit, time) rows and sorts by (unit, time).
+    unit_arr, labels = _unit_codes(getcol(unit_name), unit_name)
+    n = length(unit_arr)
+    t_arr, datetime = time_name === nothing ? (nothing, false) : _time_values(getcol(time_name), time_name)
+    e_arr = event_name === nothing ? nothing : _event_values(getcol(event_name), event_name)
     colnames = String[]
     numeric = Bool[]
     arrays = Vector{Float64}[]
     for c in names
         c in (unit_name, time_name, event_name) && continue
-        v, isnum = _column_values(getcol(c)[order])
+        v, isnum = _column_values(getcol(c))
         push!(colnames, c)
         push!(numeric, isnum)
         push!(arrays, v)
@@ -467,9 +393,6 @@ function report(table; unit, time=nothing, event=nothing, features=nothing, hori
     end
     push!(blob, 0x00)
 
-    hz = horizon === nothing ? nothing :
-         (time_name === nothing ? throw(ArgumentError("an offset or a horizon needs a time column")) :
-          _horizon_value(horizon, datetime, time_name))
     seed = random ? rand(0:(2^31 - 1)) : 0
     mojolearn = _mojolearn_core()
     members = Pair{String,Any}[
@@ -478,10 +401,7 @@ function report(table; unit, time=nothing, event=nothing, features=nothing, hori
         "columns" => [["name" => n_, "numeric" => b] for (n_, b) in zip(colnames, numeric)],
         "features" => _features_json(features), "repeats" => Int(repeats), "random" => random,
         "seed" => seed, "n_pairs" => Int(n_pairs), "mojolearn" => mojolearn]
-    if hz !== nothing
-        push!(members, "horizon" => _f64(hz))
-        push!(members, "horizon_text" => _horizon_text(horizon))
-    end
+    horizon === nothing || append!(members, _horizon_members(horizon, datetime, time_name))
     req = _request(members)
 
     _library()
@@ -517,155 +437,8 @@ function _refusal(text::AbstractString)
 end
 
 # ------------------------------------------------------------------------------------------------
-# Showing a report.
+# Showing a report: the core writes the whole printed report, exactly as Python prints it.
 
-const _TITLES = ("reidentification" => "re-identification test (AUC; 0.5 = no signal)",
-                 "time_order" => "time-order test (AUC; 0.5 = no signal)",
-                 "placebo" => "placebo test: the time-order test with the later row taken from a " *
-                              "different unit")
-
-_cell(x::Float64) = isnan(x) ? "NaN" : string(round(x; digits=3))
-_cell(::Nothing) = ""
-_cell(x::AbstractVector) = join(map(_cell, x), ", ")
-_cell(x) = string(x)
-
-function _offset_text(x, datetime::Bool)
-    x isa Float64 || return _cell(x)
-    datetime || return _cell(x)
-    isfinite(x) || return _cell(x)
-    p = Dates.canonicalize(Dates.CompoundPeriod(Nanosecond(round(Int64, x))))
-    return isempty(p.periods) ? "0 seconds" : string(p)
-end
-
-"""Rows (ordered JSON objects) as an aligned text table; `fix(row)` rewrites a row first."""
-function _table(io, rows; fix=identity, limit=typemax(Int))
-    isempty(rows) && return
-    rs = [fix(Pair{String,Any}[String(k) => _decode(v) for (k, v) in pairs(r)])
-          for r in collect(rows)[1:min(length(rows), limit)]]
-    cols = first.(rs[1])
-    cells = [[_cell(Dict(r)[c]) for c in cols] for r in rs]
-    w = [max(length(c), maximum(length(row[j]) for row in cells)) for (j, c) in enumerate(cols)]
-    println(io, join((lpad(c, w[j]) for (j, c) in enumerate(cols)), "  "))
-    for row in cells
-        println(io, join((lpad(x, w[j]) for (j, x) in enumerate(row)), "  "))
-    end
-end
-
-const _SPLITS = Dict{Any,String}(nothing => "a random half of each test unit's rows is tested",
-                                 "chronological" => "the later half of each test unit's rows is tested",
-                                 "calendar" => "rows after a cut in time are tested, earlier rows " *
-                                               "are trained on")
-
-const _PARTS = Dict(:record_wise => "record-wise vs subject-wise validation",
-                    :temporal_split => "within-unit temporal split",
-                    :out_of_time => "out-of-time validation")
-
-function _follow_up(io, info)
-    n = get(info, :rows_without_follow_up, nothing)
-    (n === nothing || n == 0) && return
-    println(io, "  $n rows left out: their unit's record ends before the horizon does")
-end
-
-_sgn(x) = (x isa Float64 && x >= 0 ? "+" : "") * _cell(x)
-
-function Base.show(io::IO, ::MIME"text/plain", r::Report)
-    raw = JSON3.read(r.text)
-    i = raw.info
-    seedtxt = i.random ? " (random, seed $(i.seed))" : ""
-    println(io, "whowhen report: $(i.n_units) units, $(length(i.features)) columns checked, " *
-                "$(i.repeats) repeats$seedtxt")
-    off = get(i, :offset, nothing)
-    if off !== nothing
-        a, b = (_offset_text(_decode(x), r.datetime) for x in off)
-        println(io, "rows of a pair are $a to $b apart (chosen from the data)")
-    end
-    if haskey(i, :matched_on)
-        m = join(i.matched_on, ", ")
-        println(io, "re-identification controls are matched on: ",
-                isempty(m) ? "nothing (no time, event or group column)" : m)
-    end
-    sc = raw.scorer
-    p = get(sc, :params, Dict())
-    println(io, "scorer: $(sc.name)", haskey(p, :version) ? " $(p.version)" : "")
-    pt = get(raw, :pair_tests, nothing)
-    if pt !== nothing
-        for (kind, title) in _TITLES
-            rows = get(pt, Symbol(kind), nothing)
-            rows === nothing && continue
-            println(io)
-            println(io, title)
-            _table(io, rows)
-        end
-    end
-    bg = get(raw, :by_gap, nothing)
-    if bg !== nothing
-        println(io)
-        println(io, "results by time gap between the two rows")
-        _table(io, bg; fix=function (row)
-            d = Dict(row)
-            gap = "$(d["gap_name"]): $(_offset_text(d["gap_lo"], r.datetime)) to " *
-                  "$(_offset_text(d["gap_hi"], r.datetime))"
-            out = Pair{String,Any}["test" => d["test"], "gap" => gap]
-            append!(out, [k => v for (k, v) in row if !(k in ("test", "gap_name", "gap_lo", "gap_hi"))])
-            out
-        end)
-    end
-    imp = get(raw, :importance, nothing)
-    if imp !== nothing
-        for (kind, rows) in pairs(imp)
-            println(io)
-            println(io, "column importance, ", replace(Dict(_TITLES)[String(kind)],
-                                                      " (AUC; 0.5 = no signal)" => ""))
-            _table(io, rows; limit=10)
-        end
-    end
-    for part in (:record_wise, :temporal_split, :out_of_time)
-        res = get(raw, part, nothing)
-        res === nothing && continue
-        for (name, v) in pairs(res)
-            println(io)
-            length(res) > 1 && println(io, "columns: $name")
-            vi = v.info
-            println(io, "$(_PARTS[part]) ($(v.repeats) repeats, split: " *
-                        "$(get(_SPLITS, get(vi, :time_split, nothing), "?")), scorer: $(v.scorer.name))")
-            println(io, "  AUC record-wise  ", _cell(_decode(v.auc_record_wise)))
-            println(io, "  AUC subject-wise ", _cell(_decode(v.auc_subject_wise)))
-            println(io, "  gap              ", _sgn(_decode(v.gap)), "  [", _sgn(_decode(v.lo)),
-                    ", ", _sgn(_decode(v.hi)), "]")
-            _follow_up(io, vi)
-            get(vi, :labels_settled_by_cut, false) == true &&
-                println(io, "  training rows from before the cut are used only if their " *
-                            "horizon has passed by the cut")
-        end
-    end
-    to = get(raw, :time_only, nothing)
-    if to !== nothing
-        for (name, v) in pairs(to)
-            println(io)
-            length(to) > 1 && println(io, "columns: $name")
-            println(io, "time-only baseline ($(v.repeats) repeats, units held out, scorer: " *
-                        "$(v.scorer.name))")
-            _table(io, v.table)
-            println(io, "  features add ", _sgn(_decode(v.gain)), " [", _sgn(_decode(v.gain_lo)),
-                    ", ", _sgn(_decode(v.gain_hi)), "] to time alone")
-            _follow_up(io, v.info)
-        end
-    end
-    sk = get(raw, :skipped, nothing)
-    if sk !== nothing && !isempty(sk)
-        println(io)
-        println(io, "not run:")
-        for (k, v) in pairs(sk)
-            println(io, "  $k: $v")
-        end
-    end
-end
-
-function Base.show(io::IO, r::Report)
-    i = r.data["info"]
-    ran = [k for k in ("pair_tests", "by_gap", "importance", "record_wise", "temporal_split",
-                       "out_of_time", "time_only") if haskey(r.data, k)]
-    print(io, "Whowhen.Report($(i["n_units"]) units; ran ", join(ran, ", "), ")")
-end
+Base.show(io::IO, r::Report) = print(io, r.data["text"])
 
 end # module

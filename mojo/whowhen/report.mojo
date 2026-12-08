@@ -9,6 +9,7 @@ from whowhen.frame import Panel, Table
 from whowhen.json import Obj, jarray, jnum, jstr, jstrs, jint, jbool
 from whowhen.scorer import Scorer, N_ESTIMATORS, LEARNING_RATE, MAX_DEPTH
 from whowhen.util import is_nan, sorted_copy, argsort_stable
+from whowhen.fmt import Column, table as fmt_table, fixed, commas, py_repr as float_repr, timedelta
 from whowhen.validation import (
     record_wise_validation, time_only_baseline, Validation, TimeOnly, SPLIT_NONE, SPLIT_CALENDAR,
     SPLIT_CHRONOLOGICAL,
@@ -29,6 +30,9 @@ struct Options(Movable):
     var n_pairs: Int
     var bootstrap: Int
     var only: List[String]
+    var whowhen_version: String
+    var whowhen_doi: String
+    var scorer_doi: String
 
     def __init__(out self):
         self.set_names = List[String]()
@@ -44,6 +48,9 @@ struct Options(Movable):
         self.n_pairs = 20000
         self.bootstrap = 2000
         self.only = List[String]()
+        self.whowhen_version = String("0.3.1")
+        self.whowhen_doi = String("10.5281/zenodo.24406266")
+        self.scorer_doi = String("10.5281/zenodo.22068632")
 
 
 def py_repr(s: String) -> String:
@@ -334,6 +341,113 @@ def _less_text(a: String, b: String) -> Bool:
     return len(x) < len(y)
 
 
+comptime SCORER_NAME = "mojolearn.GradientBoosting"
+
+
+def _offset_text(p: Panel, x: Float64) -> String:
+    """str() of an offset as Python holds it: a numpy float, or a pandas Timedelta."""
+    if p.t.datetime:
+        return timedelta(Int(x))
+    return float_repr(x)
+
+
+def _rows_text(rows: List[TableRow], with_gap: Bool, tests: List[String], gaps: List[String]) -> String:
+    var cols = List[Column]()
+    if with_gap:
+        var c1 = Column("test", 0)
+        var c2 = Column("gap", 0)
+        for i in range(len(rows)):
+            c1.text.append(tests[i])
+            c2.text.append(gaps[i])
+        cols.append(c1^)
+        cols.append(c2^)
+    var f = Column("features", 0)
+    var a = Column("auc", 1)
+    var lo = Column("lo", 1)
+    var hi = Column("hi", 1)
+    var lw = Column("lowest_run", 1)
+    var hg = Column("highest_run", 1)
+    var tr = Column("test_rows", 2)
+    for r in rows:
+        f.text.append(r.features)
+        a.num.append(r.auc)
+        lo.num.append(r.lo)
+        hi.num.append(r.hi)
+        lw.num.append(r.lowest)
+        hg.num.append(r.highest)
+        tr.ints.append(r.test_rows)
+    cols.append(f^)
+    cols.append(a^)
+    cols.append(lo^)
+    cols.append(hi^)
+    cols.append(lw^)
+    cols.append(hg^)
+    cols.append(tr^)
+    return fmt_table(cols, len(rows))
+
+
+def _follow_up(has: Bool, n: Int) -> String:
+    if has and n != 0:
+        return "\n  " + commas(n) + " rows left out: their unit's record ends before the horizon does"
+    return String("")
+
+
+def _validation_text(v: Validation, split: Int, opt: Options) -> String:
+    var how: String
+    if split == SPLIT_NONE:
+        how = "a random half of each test unit's rows is tested"
+    elif split == SPLIT_CHRONOLOGICAL:
+        how = "the later half of each test unit's rows is tested"
+    else:
+        how = "rows after a cut in time are tested, earlier rows are trained on"
+    var out = ("record-wise vs subject-wise validation (" + String(len(v.reps)) + " repeats, split: " + how
+               + ", scorer: " + SCORER_NAME + ")\n"
+               + "  AUC record-wise  " + fixed(v.auc_rw, 3) + "\n"
+               + "  AUC subject-wise " + fixed(v.auc_sw, 3) + "\n"
+               + "  gap              " + fixed(v.gap, 3, True) + "  [" + fixed(v.lo, 3, True) + ", "
+               + fixed(v.hi, 3, True) + "]"
+               + _follow_up(v.has_unfollowed, v.unfollowed))
+    if v.settled_by_cut:
+        out += "\n  training rows from before the cut are used only if their horizon has passed by the cut"
+    _ = opt
+    return out^
+
+
+def _time_only_text(t: TimeOnly) -> String:
+    var c0 = Column("input", 0)
+    var c1 = Column("auc", 1)
+    var c2 = Column("lo", 1)
+    var c3 = Column("hi", 1)
+    for i in range(len(t.names)):
+        c0.text.append(t.names[i])
+        c1.num.append(t.auc[i])
+        c2.num.append(t.lo[i])
+        c3.num.append(t.hi[i])
+    var cols = List[Column]()
+    cols.append(c0^)
+    cols.append(c1^)
+    cols.append(c2^)
+    cols.append(c3^)
+    return ("time-only baseline (" + String(t.repeats) + " repeats, units held out, scorer: " + SCORER_NAME + ")\n"
+            + fmt_table(cols, len(t.names)) + "\n  features add " + fixed(t.gain, 3, True) + " ["
+            + fixed(t.gain_lo, 3, True) + ", " + fixed(t.gain_hi, 3, True) + "] to time alone"
+            + _follow_up(t.has_unfollowed, t.unfollowed))
+
+
+def _join(lines: List[String]) -> String:
+    var out = String("")
+    for i in range(len(lines)):
+        if i > 0:
+            out += "\n"
+        out += lines[i]
+    return out^
+
+
+def skip(mut skipped: Obj, mut lines: List[String], part: String, why: String):
+    skipped.str(part, why)
+    lines.append("  " + part + ": " + why)
+
+
 def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
     var p = Panel(table^)
     var has_time = p.t.has_time
@@ -388,6 +502,24 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
     var out = Obj()
     out.raw("scorer", scorer_json)
     out.raw("info", info.text())
+    var text = List[String]()
+    text.append("whowhen report: " + commas(p.n_units_all) + " units, " + String(len(opt.flat)) + " columns checked, "
+                + String(opt.repeats) + " repeats" + ((" (random, seed " + String(opt.seed) + ")") if opt.random else ""))
+    if has_offset:
+        text.append("rows of a pair are " + _offset_text(p, lo) + " to " + _offset_text(p, hi)
+                    + " apart (chosen from the data)")
+    var mo = p.matched_on()
+    var mtext = String("")
+    for i in range(len(mo)):
+        if i > 0:
+            mtext += ", "
+        mtext += mo[i]
+    text.append("re-identification controls are matched on: "
+                + (mtext if len(mo) > 0 else "nothing (no time, event or group column)"))
+    text.append("whowhen " + opt.whowhen_version + " (doi:" + opt.whowhen_doi + ")")
+    text.append("scorer: " + SCORER_NAME + " " + scorer.version
+                + ((" (doi:" + opt.scorer_doi + ")") if opt.scorer_doi.byte_length() > 0 else ""))
+    var skip_lines = List[String]()
     var skipped = Obj()
     var body = Obj()
     var event_parts: List[String] = ["record_wise", "temporal_split", "out_of_time", "time_only"]
@@ -411,20 +543,21 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
             if q == part:
                 is_time_part = True
         if part == "importance" and not opt.ranked:
-            skipped.str(part, "runs when features names columns; features=[\"whowhenall\"] ranks every column")
+            skip(skipped, skip_lines, part, "runs when features names columns; features=[\"whowhenall\"] ranks every column")
             continue
         if not has_time and is_time_part:
-            skipped.str(part, "no time column was given")
+            skip(skipped, skip_lines, part, "no time column was given")
             continue
         if (part == "pair_tests" or part == "by_gap" or part == "importance") and no_pairs.byte_length() > 0:
-            skipped.str(part, no_pairs)
+            skip(skipped, skip_lines, part, no_pairs)
             continue
         if is_event_part and not has_event:
-            skipped.str(part, "no event column was given")
+            skip(skipped, skip_lines, part, "no event column was given")
             continue
         if is_event_part and not any_event:
-            skipped.str(part, "no row of " + py_repr(p.t.event_name) + " marks an event")
+            skip(skipped, skip_lines, part, "no row of " + py_repr(p.t.event_name) + " marks an event")
             continue
+        var part_text = List[String]()
         try:
             if part == "pair_tests":
                 var which = List[Int]()
@@ -435,6 +568,20 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
                 var r = pair_tests(p, opt.set_names, opt.sets, which, lo, hi, opt.n_pairs, opt.repeats,
                                    opt.bootstrap, opt.random, opt.seed, scorer)
                 body.raw(part, _pair_tests_json(r, p, opt, has_offset, lo, hi, scorer_json))
+                var none = List[String]()
+                for ki in range(len(r.kinds)):
+                    if r.kinds[ki] == REID or r.kinds[ki] == TIME_ORDER:
+                        text.append("")
+                        text.append(("re-identification test" if r.kinds[ki] == REID else "time-order test")
+                                    + " (AUC; 0.5 = no signal)")
+                        text.append(_rows_text(r.tables[ki], False, none, none))
+                for ki in range(len(r.kinds)):
+                    if r.kinds[ki] == PLACEBO:
+                        text.append("")
+                        text.append("placebo test: the time-order test with the later row taken from a different unit")
+                        text.append(_rows_text(r.tables[ki], False, none, none))
+                        text.append("near 0.5: the time-order signal is each unit's own. near the time-order test: "
+                                    + "it is change shared by all units.")
             elif part == "by_gap":
                 if not lo < hi:
                     raise Error("every pair of rows is the same gap apart")
@@ -444,6 +591,8 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
                 var rows = List[String]()
                 var keys_test = List[String]()
                 var keys_feat = List[String]()
+                var trows = List[TableRow]()
+                var gap_text = List[String]()
                 var which: List[Int] = [REID, TIME_ORDER]
                 for half in range(2):
                     var a = lo if half == 0 else mid
@@ -469,6 +618,9 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
                             rows.append(o.text())
                             keys_test.append(kind_name(r.kinds[ki]))
                             keys_feat.append(tr.features)
+                            trows.append(tr.copy())
+                            gap_text.append(("short" if half == 0 else "long") + ": " + _offset_text(p, a) + " to "
+                                            + _offset_text(p, b))
                 # sorted by (test, features), stable
                 var idx = List[Int]()
                 for i in range(len(rows)):
@@ -486,9 +638,18 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
                         idx[j - 1] = x
                         j -= 1
                 var sorted_rows = List[String]()
+                var st = List[TableRow]()
+                var stest = List[String]()
+                var sgap = List[String]()
                 for i in idx:
                     sorted_rows.append(rows[i])
+                    st.append(trows[i].copy())
+                    stest.append(keys_test[i])
+                    sgap.append(gap_text[i])
                 body.raw(part, jarray(sorted_rows))
+                text.append("")
+                text.append("results by time gap between the two rows")
+                text.append(_rows_text(st, True, stest, sgap))
             elif part == "importance":
                 var which = List[Int]()
                 which.append(REID)
@@ -508,6 +669,25 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
                         r.num("all_columns_auc", row.all)
                         items.append(r.text())
                     o.raw(kind_name(kinds[ki]), jarray(items))
+                    var c0 = Column("column", 0)
+                    var c1 = Column("single_column_auc", 1)
+                    var c2 = Column("drop_column_importance", 1)
+                    var c3 = Column("all_columns_auc", 1)
+                    var shown = min(10, len(tabs[ki]))
+                    for q in range(shown):
+                        c0.text.append(p.t.col_names[tabs[ki][q].column])
+                        c1.num.append(tabs[ki][q].single)
+                        c2.num.append(tabs[ki][q].drop)
+                        c3.num.append(tabs[ki][q].all)
+                    var cols = List[Column]()
+                    cols.append(c0^)
+                    cols.append(c1^)
+                    cols.append(c2^)
+                    cols.append(c3^)
+                    text.append("")
+                    text.append("column importance, " + ("re-identification test" if kinds[ki] == REID
+                                                        else "time-order test"))
+                    text.append(fmt_table(cols, shown))
                 body.raw(part, o.text())
             elif part == "time_only":
                 var o = Obj()
@@ -515,6 +695,10 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
                     var t = time_only_baseline(p, opt.sets[si], opt.repeats, opt.has_horizon, opt.horizon,
                                                opt.random, opt.seed, scorer)
                     o.raw(opt.set_names[si], _time_only_json(t, _names(p.t, opt.sets[si]), opt, scorer_json))
+                    part_text.append("")
+                    if len(opt.sets) > 1:
+                        part_text.append("columns: " + opt.set_names[si])
+                    part_text.append(_time_only_text(t))
                 body.raw(part, o.text())
             else:
                 var split = SPLIT_NONE
@@ -528,10 +712,22 @@ def run_report(var table: Table, opt: Options, scorer: Scorer) raises -> String:
                                                    opt.horizon, opt.random, opt.seed, scorer)
                     o.raw(opt.set_names[si], _validation_json(v, _names(p.t, opt.sets[si]), opt, split,
                                                               scorer_json, p.n_units_all))
+                    part_text.append("")
+                    if len(opt.sets) > 1:
+                        part_text.append("columns: " + opt.set_names[si])
+                    part_text.append(_validation_text(v, split, opt))
                 body.raw(part, o.text())
+            for q in part_text:
+                text.append(q)
         except e:
-            skipped.str(part, String(e))
+            skip(skipped, skip_lines, part, String(e))
     out.raw("skipped", skipped.text())
+    if len(skip_lines) > 0:
+        text.append("")
+        text.append("not run:")
+        for q in skip_lines:
+            text.append(q)
+    out.raw("text", jstr(_join(text)))
     for q in body.parts:
         out.parts.append(q)
     return out.text()

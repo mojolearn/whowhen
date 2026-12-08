@@ -1,8 +1,9 @@
 # whowhen for C++
 
 A header-only C++17 wrapper over the compiled whowhen core (libwhowhen, `include/whowhen.h`).
-It builds the core's inputs exactly as the Python and R packages do, so the report is the same,
-bit for bit. No third-party dependency; it loads libwhowhen at run time with `dlopen`, so it runs
+It hands the core the table as columns (unit codes in sorted unit order, labels as Python's
+`str()` writes them); the core deduplicates and sorts the rows, reads the horizon and writes the
+printed report, so the report is the same as Python's and R's, bit for bit. No third-party dependency; it loads libwhowhen at run time with `dlopen`, so it runs
 on Linux and macOS. Windows is not supported.
 
 ## Libraries
@@ -29,6 +30,7 @@ o.features = std::vector<std::string>{"whowhenall"};   // every column, ranked
 o.repeats = 3;
 
 std::string report = whowhen::report_json(t, o);      // throws std::runtime_error on refusal
+std::cout << whowhen::report_text(report);            // the report as Python prints it
 ```
 
 - Columns: `add_numeric` (double, NaN missing), `add_integer` (int64), `add_text`
@@ -38,9 +40,14 @@ std::string report = whowhen::report_json(t, o);      // throws std::runtime_err
   them; prefer integer or text identifiers (see the limits in `whowhen.hpp`).
 - `Options::feature_sets` gives named sets of columns, in order. `features = {"whowhenall"}`
   checks and ranks every column.
-- Horizon: set `horizon` in the time column's scale (nanoseconds for a datetime time column), or
-  just `horizon_text` ("12h", "30D", read with `whowhen::horizon_ns`; months and years are
-  refused).
+- Rows may come in any order and repeat a (unit, time); the core drops repeats (keeping the
+  first) and sorts.
+- Horizon: `horizon_string` as the user writes it ("12h", "30D" for a datetime time column, read
+  by the core as pandas.Timedelta reads it, months and years refused; a number such as "6"
+  otherwise), or `horizon` as a number in a numeric time column's scale. `horizon_text`, if set,
+  is how the report shows it.
+- `whowhen::report_text(report)` returns the report's `"text"` member: the whole printed report,
+  exactly as Python prints it.
 - Every float in the report is a string `"f64:<16 hex digits>"`; `whowhen::decode_f64` gives the
   exact double.
 
@@ -57,4 +64,5 @@ WHOWHEN_LIB=build/libwhowhen.dylib MOJOLEARN_CORE_LIB=/path/to/libmojolearn_core
   ./run_cases tests/cases
 ```
 
-It prints PASS or FAIL per case and exits nonzero on any failure.
+It prints PASS or FAIL per case and exits nonzero on any failure. Each case's whole report,
+`"text"` included, must equal its `expected.json`.

@@ -3,7 +3,8 @@
 // Replays the shared cases in tests/cases through whowhen.hpp and libwhowhen: for each case
 // directory, reads table.csv and args.json, calls whowhen::report_json, and compares the report
 // with expected.json structurally and exactly (same keys in the same order, equal strings, equal
-// numbers; every float is an exact "f64:<hex>" string, so equal strings are equal bits).
+// numbers; every float is an exact "f64:<hex>" string, so equal strings are equal bits). The
+// printed report ("text") is part of the report, and whowhen::report_text must read it back.
 //
 //   WHOWHEN_LIB=.../libwhowhen.dylib MOJOLEARN_CORE_LIB=.../libmojolearn_core.dylib \
 //     run_cases /path/to/whowhen/tests/cases
@@ -463,12 +464,8 @@ static bool run_case(const fs::path& dir, std::string& why) {
     }
   }
   if (const J* h = args.get("horizon")) {
-    if (h->t == J::Str) {
-      o.horizon_text = h->s;   // report_json reads it (horizon_ns for a datetime time column)
-    } else if (h->t == J::Num) {
-      o.horizon = h->n;
-      o.horizon_text = h->s;
-    }
+    if (h->t == J::Str) o.horizon_string = h->s;   // the core reads it ("12h", or a number)
+    else if (h->t == J::Num) o.horizon = h->n;
   }
   if (const J* v = args.get("repeats")) o.repeats = static_cast<int>(v->n);
   if (const J* v = args.get("n_pairs")) o.n_pairs = static_cast<int>(v->n);
@@ -478,6 +475,11 @@ static bool run_case(const fs::path& dir, std::string& why) {
   const std::string text = whowhen::report_json(t, o);
   const J got = Reader(text).parse();
   check_f64(got);
+  const J* gt = got.get("text");
+  if (gt && gt->t == J::Str && whowhen::report_text(text) != gt->s) {
+    why = "report_text differs from the \"text\" member";
+    return false;
+  }
   if (!same(got, expected, "", why)) {
     const J* mv = args.get("mojolearn_version");
     const J* sc = got.get("scorer");
@@ -497,22 +499,14 @@ static int self_checks() {
   auto expect = [&](bool ok, const std::string& what) {
     if (!ok) { std::printf("FAIL helper: %s\n", what.c_str()); ++bad; }
   };
-  const int64_t S = 1000000000LL;
-  expect(whowhen::horizon_ns("45s") == 45 * S, "45s");
-  expect(whowhen::horizon_ns("90min") == 90 * 60 * S, "90min");
-  expect(whowhen::horizon_ns("12h") == 12 * 3600 * S, "12h");
-  expect(whowhen::horizon_ns("30D") == 30 * 86400 * S, "30D");
-  expect(whowhen::horizon_ns("2W") == 14 * 86400 * S, "2W");
-  expect(whowhen::horizon_ns("250ms") == 250000000LL, "250ms");
-  expect(whowhen::horizon_ns("3us") == 3000, "3us");
-  expect(whowhen::horizon_ns("7ns") == 7, "7ns");
-  expect(whowhen::horizon_ns("1h30min") == 5400 * S, "1h30min");
-  expect(whowhen::horizon_ns("1.5D") == 129600 * S, "1.5D");
-  expect(whowhen::horizon_ns("-6h") == -6 * 3600 * S, "-6h");
-  for (const char* m : {"2M", "1Y", "3months", "1year", "12", "h", ""}) {
+  expect(whowhen::report_text("{\"a\": [1, {\"b\": \"]}\"}], \"c\": \"f64:3ff0000000000000\", "
+                              "\"text\": \"x\\ty\\n\\\"q\\\" \\\\ \\u00e9 \\ud83d\\ude00\", \"d\": null}") ==
+             "x\ty\n\"q\" \\ \xc3\xa9 \xf0\x9f\x98\x80",
+         "report_text unescapes");
+  {
     bool threw = false;
-    try { whowhen::horizon_ns(m); } catch (const std::runtime_error&) { threw = true; }
-    expect(threw, std::string("refuses '") + m + "'");
+    try { whowhen::report_text("{\"scorer\": {\"text\": \"inner\"}}"); } catch (const std::runtime_error&) { threw = true; }
+    expect(threw, "report_text reads only the top-level member");
   }
   expect(whowhen::py_repr(17.0) == "17.0", "repr 17.0");
   expect(whowhen::py_repr(0.1) == "0.1", "repr 0.1");
@@ -525,6 +519,7 @@ static int self_checks() {
   expect(whowhen::py_repr(123456789012345678.0) == "1.2345678901234568e+17", "repr 1.2345678901234568e+17");
   expect(whowhen::decode_f64("f64:3fa999999999999a") == 0.05, "decode 0.05");
   expect(whowhen::encode_f64(whowhen::decode_f64("f64:42b3a52453c00000")) == "f64:42b3a52453c00000", "f64 round trip");
+  const int64_t S = 1000000000LL;
   expect(parse_iso_ns("2024-01-02T12:00:00") == (19724LL * 86400 + 12 * 3600) * S, "ISO 2024-01-02T12:00:00");
   expect(parse_iso_ns("1970-01-01T00:00:00") == 0, "ISO epoch");
   expect(parse_iso_ns("1969-12-31T23:59:59") == -S, "ISO before epoch");

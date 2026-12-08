@@ -42,9 +42,15 @@
  *     "datetime":    false,                              true: time holds int64 nanoseconds
  *     "columns":     [{"name": "hr", "numeric": true}, ...],   one per entry of columns, same order
  *     "features":    null | ["whowhenall"] | ["hr", "map"] | {"raw": ["hr"], "filled": ["hr_ffill"]},
- *     "horizon":     null | number,                      in the time column's scale (nanoseconds
- *                                                        for a datetime column)
- *     "horizon_text": "12h",                             how the user wrote it (shown in the report)
+ *     "horizon":     null | "12h" | number,              as the user wrote it. For a datetime column a
+ *                                                        duration ("45s", "90min", "12h", "30D", "2W",
+ *                                                        "1.5h", "1h30min", "500ms", "2 hours"), read to
+ *                                                        exact nanoseconds; months and years are refused.
+ *                                                        For a numeric column a number (or its text).
+ *     "horizon_value": number,                           optional: the horizon already read, in the time
+ *                                                        column's scale (the Python package sends pandas'
+ *                                                        reading); the core then uses it as it is
+ *     "horizon_text": "12h",                             optional: how to show it; by default what was given
  *     "repeats":     3,
  *     "random":      false,
  *     "seed":        0,                                  with random true, the caller draws a seed
@@ -58,8 +64,8 @@
  *   not counted). Free it with whowhen_free. The return value is 0 when the text is the report JSON,
  *   1 when it is a refusal ("ValueError: ...", "KeyError: ...", "TypeError: ..." or other words).
  *
- *   The report JSON: {"scorer": {...}, "info": {...}, "skipped": {"<part>": "<why>"}, and one member
- *   per part that ran: "pair_tests", "by_gap", "importance", "record_wise", "temporal_split",
+ *   The report JSON: {"scorer": {...}, "info": {...}, "skipped": {"<part>": "<why>"}, "text": "<the whole
+ *   report as it prints, exactly as the Python package prints it>", and one member per part that ran: "pair_tests", "by_gap", "importance", "record_wise", "temporal_split",
  *   "out_of_time", "time_only"}. Every float in it is a string "f64:<16 hex digits>": decode it to
  *   the exact double (JSON text cannot carry every double exactly, nor NaN). Offsets ("info.offset",
  *   "by_gap[].gap_lo/gap_hi") are in the time column's scale, nanoseconds for a datetime column.

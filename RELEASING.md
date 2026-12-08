@@ -2,7 +2,7 @@
 
 Two things cannot be undone: a PyPI version number can never be reused, even after the release is deleted, and a Zenodo record can never be deleted. Check everything before step 6.
 
-1. Bump the version in `pyproject.toml`, `src/whowhen/__init__.py` and `CITATION.cff`.
+1. Bump the version in `pyproject.toml`, `src/whowhen/__init__.py`, `CITATION.cff` and `mojo/whowhen/report.mojo` (`Options.whowhen_version`: the version the R, Julia, MATLAB and C++ packages print).
 2. Update `CHANGELOG.md`: rename the "(unreleased)" heading to the new version.
 3. Run the tests: `python -m pytest -q`.
 4. Commit and push, then wait for the test workflow to pass.

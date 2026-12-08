@@ -8,25 +8,24 @@
 //   t.set_unit("patient_id").set_time("hour");
 //   whowhen::Options o;
 //   std::string report = whowhen::report_json(t, o);   // the core's report JSON
+//   std::cout << whowhen::report_text(report);          // the report as Python prints it
 //
 // The libraries are named by WHOWHEN_LIB (libwhowhen) and MOJOLEARN_CORE_LIB (libmojolearn_core),
 // or passed explicitly to report_json.
 //
-// The wrapper builds the core's inputs as the Python adapter (src/whowhen/_native.py with
-// src/whowhen/panel.py) and the R adapter (r/whowhen/R/inputs.R) build them, so the report is the
-// same bit for bit:
-//   - repeated (unit, time) rows are dropped, keeping the first, and the rest are stably sorted
-//     by (unit, time) with missing times last; without a time column, stably sorted by unit;
-//   - unit codes are numbered in sorted order of the unit values (numbers by value, text by its
-//     UTF-8 bytes) and each label is the value as Python's str() writes it;
-//   - every other column (not unit, time or event) goes over as float64 in the table's order:
-//     numeric and integer columns as their values, text and datetime columns as codes numbered in
-//     order of first appearance in the sorted table, a missing value as NaN;
-//   - a datetime time column goes over as exact int64 nanoseconds since 1970-01-01 UTC.
+// The wrapper hands the core the table as it is: rows in any order (the core drops repeated
+// (unit, time) rows, keeping the first, and sorts by (unit, time) itself), and
+//   - unit codes numbered in sorted order of the unit values (numbers by value, text by its UTF-8
+//     bytes), each label the value as Python's str() writes it;
+//   - every other column (not unit, time or event) as float64 in the table's order: numeric and
+//     integer columns as their values, text and datetime columns as codes where equal values get
+//     equal codes and a missing value is NaN (the core renumbers them itself);
+//   - a datetime time column as exact int64 nanoseconds since 1970-01-01 UTC.
+// The core reads the horizon ("12h", "30D", or a number) and writes the printed report.
 //
 // PLATFORM: POSIX only (dlopen). Windows is not supported.
-// LOCALE: numbers are formatted and parsed with snprintf/strtod, so LC_NUMERIC must be "C" (the
-// default of every C++ program that does not call setlocale).
+// LOCALE: numbers are formatted with snprintf and read back with strtod, so LC_NUMERIC must be "C"
+// (the default of every C++ program that does not call setlocale).
 // LIMITS:
 //   - A double unit column is labelled with Python's repr (shortest digits that read back to the
 //     same double, exponent form at 1e16 and above or below 1e-4). The shortest digits are found
@@ -36,6 +35,8 @@
 //   - Integer columns go over as float64, exact for |value| <= 2^53, as numpy converts them.
 //   - Datetime unit columns are refused (Python would label them with Timestamp's str()).
 //   - Text time columns are refused: parse them to nanoseconds and use add_datetime_ns.
+//   - With a datetime time column, give the horizon as horizon_string ("12h"); the core refuses
+//     a plain number there.
 #ifndef WHOWHEN_HPP
 #define WHOWHEN_HPP
 
@@ -254,100 +255,6 @@ inline std::string py_repr(double v) {
   return out;
 }
 
-// A duration as pandas.Timedelta reads it -> exact int64 nanoseconds. One or more
-// <number><unit> parts with an optional sign ("45s", "90min", "12h", "30D", "2W", "250ms", "3us",
-// "7ns", "1h30min", "1.5D"); units W, D, h, min (or m, T), s, ms, us, ns and their long names.
-// Months and years are refused because their length varies. A fraction is resolved exactly to
-// the nearest nanosecond (ties to even); pandas computes it in doubles, which agrees for any
-// fraction that is a whole number of nanoseconds.
-inline int64_t horizon_ns(std::string_view h) {
-  const std::string orig(h);
-  std::string s;
-  for (char c : h) {
-    if (!std::isspace(static_cast<unsigned char>(c))) s += c;
-  }
-  auto not_duration = [&]() {
-    detail::fail("ValueError", "horizon " + detail::quoted(orig) +
-                                   " is not a duration; write a number and a unit, for example "
-                                   "'45s', '90min', '12h', '30D' or '2W'");
-  };
-  auto months = [&]() {
-    detail::fail("ValueError", "horizon " + detail::quoted(orig) +
-                                   ": months and years are refused because their length varies; "
-                                   "give days or weeks, for example '30D'");
-  };
-  // Longest names first, so "min" is not read as "m" and "ms" is not read as "m" then "s".
-  static const std::pair<const char*, int64_t> units[] = {
-      {"milliseconds", 1000000},    {"microseconds", 1000},       {"millisecond", 1000000},
-      {"microsecond", 1000},        {"nanoseconds", 1},           {"nanosecond", 1},
-      {"minutes", 60000000000LL},   {"seconds", 1000000000LL},    {"minute", 60000000000LL},
-      {"second", 1000000000LL},     {"millis", 1000000},          {"micros", 1000},
-      {"weeks", 604800000000000LL}, {"hours", 3600000000000LL},   {"milli", 1000000},
-      {"micro", 1000},              {"nanos", 1},                 {"week", 604800000000000LL},
-      {"days", 86400000000000LL},   {"hour", 3600000000000LL},    {"mins", 60000000000LL},
-      {"secs", 1000000000LL},       {"nano", 1},                  {"day", 86400000000000LL},
-      {"hrs", 3600000000000LL},     {"min", 60000000000LL},       {"sec", 1000000000LL},
-      {"hr", 3600000000000LL},      {"ms", 1000000},              {"us", 1000},
-      {"ns", 1},                    {"W", 604800000000000LL},     {"w", 604800000000000LL},
-      {"D", 86400000000000LL},      {"d", 86400000000000LL},      {"h", 3600000000000LL},
-      {"H", 3600000000000LL},       {"T", 60000000000LL},         {"m", 60000000000LL},
-      {"s", 1000000000LL},          {"S", 1000000000LL},          {"L", 1000000},
-      {"U", 1000},                  {"N", 1},
-  };
-  size_t i = 0;
-  bool neg = false;
-  if (i < s.size() && (s[i] == '-' || s[i] == '+')) neg = s[i++] == '-';
-  if (i >= s.size()) not_duration();
-  __extension__ typedef __int128 i128;
-  const i128 max = std::numeric_limits<int64_t>::max();
-  i128 total = 0;
-  while (i < s.size()) {
-    std::string whole, frac;
-    while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) whole += s[i++];
-    bool dot = i < s.size() && s[i] == '.';
-    if (dot) {
-      ++i;
-      while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) frac += s[i++];
-    }
-    if (whole.empty() && frac.empty()) not_duration();
-    std::string_view rest = std::string_view(s).substr(i);
-    if (!rest.empty() && (rest[0] == 'M' || rest[0] == 'Y' || rest[0] == 'y' ||
-                          rest.substr(0, 5) == "month" || rest.substr(0, 4) == "year")) {
-      months();
-    }
-    int64_t mult = 0;
-    for (const auto& u : units) {
-      size_t n = std::strlen(u.first);
-      if (rest.substr(0, n) == u.first) {
-        mult = u.second;
-        i += n;
-        break;
-      }
-    }
-    if (mult == 0) not_duration();
-    while (whole.size() > 1 && whole[0] == '0') whole.erase(0, 1);
-    if (whole.size() > 19) detail::fail("OverflowError", "horizon " + detail::quoted(orig) + " is too long");
-    i128 part = 0;
-    for (char c : whole) part = part * 10 + (c - '0');
-    part *= mult;
-    if (frac.size() > 18) frac.resize(18);
-    if (!frac.empty()) {
-      i128 f = 0, p10 = 1;
-      for (char c : frac) {
-        f = f * 10 + (c - '0');
-        p10 *= 10;
-      }
-      i128 num = f * mult;
-      i128 q = num / p10, r = num % p10;
-      if (2 * r > p10 || (2 * r == p10 && (q & 1))) ++q;
-      part += q;
-    }
-    total += part;
-    if (total > max) detail::fail("OverflowError", "horizon " + detail::quoted(orig) + " is too long");
-  }
-  return static_cast<int64_t>(neg ? -total : total);
-}
-
 // ------------------------------------------------------------------------------------------------
 
 // The table: columns added by name, then the unit, time and event columns chosen by name.
@@ -423,15 +330,19 @@ class Table {
 };
 
 // What to run. feature_sets non-empty: named sets of columns, in that order (features must then
-// be unset). features {"whowhenall"}: every column, ranked by importance. horizon: in the time
-// column's scale (nanoseconds for a datetime time column); when unset and horizon_text is given,
-// horizon_text is read as a duration ("12h", via horizon_ns) for a datetime time column or as a
-// number otherwise. horizon_text is shown in the report; when empty it is Python's repr of horizon.
+// be unset). features {"whowhenall"}: every column, ranked by importance.
+// Horizon, at most one of:
+//   horizon_string  as the user writes it: a duration ("12h", "90min", "30D") for a datetime time
+//                   column, read as pandas.Timedelta reads it; a number ("6") otherwise.
+//   horizon         a number in the time column's scale (numeric time columns only).
+// horizon_text, when set, is how the report shows the horizon; unset, the core shows
+// horizon_string as given, or the number.
 struct Options {
   std::optional<std::vector<std::string>> features;
   std::vector<std::pair<std::string, std::vector<std::string>>> feature_sets;
+  std::optional<std::string> horizon_string;
   std::optional<double> horizon;
-  std::string horizon_text;
+  std::optional<std::string> horizon_text;
   int repeats = 3;
   bool random = false;
   uint64_t seed = 0;
@@ -488,77 +399,31 @@ inline void unit_codes(const Table::Column& c, std::vector<int64_t>& code,
   }
 }
 
-// Row order of Panel: drop repeated (unit, time) rows keeping the first, then sort stably by
-// (unit, time) with missing times last; by unit alone without a time column. Done as one stable
-// sort and dropping each row equal to the one before it, which gives the same rows.
-inline std::vector<size_t> panel_rows(const std::vector<int64_t>& code, const Table::Column* time) {
-  const size_t n = code.size();
-  std::vector<size_t> o(n);
-  std::iota(o.begin(), o.end(), size_t{0});
-  if (!time) {
-    std::stable_sort(o.begin(), o.end(), [&](size_t a, size_t b) { return code[a] < code[b]; });
-    return o;
-  }
-  auto run = [&](auto less, auto same) {
-    std::stable_sort(o.begin(), o.end(), [&](size_t a, size_t b) {
-      if (code[a] != code[b]) return code[a] < code[b];
-      return less(a, b);
-    });
-    std::vector<size_t> kept;
-    kept.reserve(n);
-    for (size_t k = 0; k < n; ++k) {
-      if (k > 0 && code[o[k]] == code[o[k - 1]] && same(o[k], o[k - 1])) continue;
-      kept.push_back(o[k]);
-    }
-    o.swap(kept);
-  };
-  if (time->kind == Table::Kind::numeric) {
-    const auto& v = time->num;
-    run([&](size_t a, size_t b) { return !std::isnan(v[a]) && (std::isnan(v[b]) || v[a] < v[b]); },
-        [&](size_t a, size_t b) { return (std::isnan(v[a]) && std::isnan(v[b])) || v[a] == v[b]; });
-  } else if (time->kind == Table::Kind::integer) {
-    const auto& v = time->i64;
-    run([&](size_t a, size_t b) { return v[a] < v[b]; }, [&](size_t a, size_t b) { return v[a] == v[b]; });
-  } else if (time->kind == Table::Kind::datetime) {
-    const auto& v = time->i64;
-    run([&](size_t a, size_t b) { return v[a] != kNaT && (v[b] == kNaT || v[a] < v[b]); },
-        [&](size_t a, size_t b) { return v[a] == v[b]; });
-  } else {
-    fail("TypeError", "time column " + quoted(time->name) +
-                          " holds text; parse it to nanoseconds since 1970-01-01 UTC and add it "
-                          "with add_datetime_ns");
-  }
-  return o;
-}
-
-// One column in row order `o` as float64: values, or codes in order of first appearance.
-inline std::vector<double> column_values(const Table::Column& c, const std::vector<size_t>& o) {
+// One column as float64: values, or codes (equal values equal codes, missing NaN).
+inline std::vector<double> column_values(const Table::Column& c) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
-  std::vector<double> out(o.size());
+  const size_t n = c.size();
+  std::vector<double> out(n);
   switch (c.kind) {
     case Table::Kind::numeric:
-      for (size_t k = 0; k < o.size(); ++k) out[k] = c.num[o[k]];
+      out = c.num;
       break;
     case Table::Kind::integer:
-      for (size_t k = 0; k < o.size(); ++k) out[k] = static_cast<double>(c.i64[o[k]]);
+      for (size_t k = 0; k < n; ++k) out[k] = static_cast<double>(c.i64[k]);
       break;
     case Table::Kind::text: {
       std::unordered_map<std::string, double> seen;
-      for (size_t k = 0; k < o.size(); ++k) {
-        const auto& v = c.text[o[k]];
-        if (!v) { out[k] = nan; continue; }
-        auto it = seen.emplace(*v, static_cast<double>(seen.size())).first;
-        out[k] = it->second;
+      for (size_t k = 0; k < n; ++k) {
+        const auto& v = c.text[k];
+        out[k] = v ? seen.emplace(*v, static_cast<double>(seen.size())).first->second : nan;
       }
       break;
     }
     case Table::Kind::datetime: {
       std::unordered_map<int64_t, double> seen;
-      for (size_t k = 0; k < o.size(); ++k) {
-        int64_t v = c.i64[o[k]];
-        if (v == kNaT) { out[k] = nan; continue; }
-        auto it = seen.emplace(v, static_cast<double>(seen.size())).first;
-        out[k] = it->second;
+      for (size_t k = 0; k < n; ++k) {
+        int64_t v = c.i64[k];
+        out[k] = v != kNaT ? seen.emplace(v, static_cast<double>(seen.size())).first->second : nan;
       }
       break;
     }
@@ -592,14 +457,11 @@ inline std::string report_json(const Table& table, const Options& opt,
     fail("OSError", "libmojolearn_core is not named: set MOJOLEARN_CORE_LIB or pass its path to report_json");
   }
 
-  // Unit codes and labels, then Panel's row order.
-  std::vector<int64_t> code0;
+  // Unit codes and labels; rows stay in the table's order (the core sorts them).
+  const size_t n = table.n_rows();
+  std::vector<int64_t> unit;
   std::vector<std::string> labels;
-  detail::unit_codes(ucol, code0, labels);
-  const std::vector<size_t> o = detail::panel_rows(code0, tcol);
-  const size_t n = o.size();
-  std::vector<int64_t> unit(n);
-  for (size_t k = 0; k < n; ++k) unit[k] = code0[o[k]];
+  detail::unit_codes(ucol, unit, labels);
   std::string blob;
   std::vector<int64_t> offsets(labels.size() + 1, 0);
   for (size_t k = 0; k < labels.size(); ++k) {
@@ -609,21 +471,18 @@ inline std::string report_json(const Table& table, const Options& opt,
 
   const bool datetime = tcol && tcol->kind == Table::Kind::datetime;
   std::vector<double> time_f;
-  std::vector<int64_t> time_i;
-  if (tcol) {
-    if (datetime) {
-      time_i.resize(n);
-      for (size_t k = 0; k < n; ++k) time_i[k] = tcol->i64[o[k]];
-    } else {
-      time_f = detail::column_values(*tcol, o);
-    }
+  if (tcol && tcol->kind == Table::Kind::text) {
+    fail("TypeError", "time column " + quoted(tcol->name) +
+                          " holds text; parse it to nanoseconds since 1970-01-01 UTC and add it "
+                          "with add_datetime_ns");
   }
+  if (tcol && !datetime) time_f = detail::column_values(*tcol);
   std::vector<double> event;
   if (ecol) {
     if (ecol->kind != Table::Kind::numeric && ecol->kind != Table::Kind::integer) {
       fail("TypeError", "event column " + quoted(ecol->name) + " must hold numbers (nonzero = the event)");
     }
-    event = detail::column_values(*ecol, o);
+    event = detail::column_values(*ecol);
   }
 
   std::vector<std::vector<double>> arrays;
@@ -633,7 +492,7 @@ inline std::string report_json(const Table& table, const Options& opt,
     bool numeric = c.kind == Table::Kind::numeric || c.kind == Table::Kind::integer;
     cols_json += std::string(arrays.empty() ? "" : ", ") + "{\"name\": " + json_str(c.name) +
                  ", \"numeric\": " + (numeric ? "true" : "false") + "}";
-    arrays.push_back(detail::column_values(c, o));
+    arrays.push_back(detail::column_values(c));
   }
   cols_json += "]";
   std::vector<const double*> ptrs;
@@ -654,24 +513,7 @@ inline std::string report_json(const Table& table, const Options& opt,
     feats = detail::json_list(*opt.features);
   }
 
-  // Horizon.
-  std::optional<double> horizon = opt.horizon;
-  std::string horizon_text = opt.horizon_text;
-  if (!horizon && !horizon_text.empty()) {
-    if (datetime) {
-      horizon = static_cast<double>(horizon_ns(horizon_text));
-    } else {
-      const char* b = horizon_text.c_str();
-      char* end = nullptr;
-      double v = std::strtod(b, &end);
-      if (end == b || *end != '\0') fail("ValueError", "horizon " + quoted(horizon_text) + " is not a number");
-      horizon = v;
-    }
-  }
-  if (horizon) {
-    if (!tcol) fail("ValueError", "an offset or a horizon needs a time column");
-    if (horizon_text.empty()) horizon_text = py_repr(*horizon);
-  }
+  if (opt.horizon && opt.horizon_string) fail("TypeError", "give horizon or horizon_string, not both");
 
   std::string req = "{\"unit_name\": " + json_str(table.unit());
   req += ", \"time_name\": " + (tcol ? json_str(tcol->name) : std::string("null"));
@@ -684,10 +526,9 @@ inline std::string report_json(const Table& table, const Options& opt,
   req += ", \"seed\": " + std::to_string(opt.seed);
   req += ", \"n_pairs\": " + std::to_string(opt.n_pairs);
   req += ", \"mojolearn\": " + json_str(mojolearn_lib);
-  if (horizon) {
-    req += ", \"horizon\": " + json_str(encode_f64(*horizon));
-    req += ", \"horizon_text\": " + json_str(horizon_text);
-  }
+  if (opt.horizon_string) req += ", \"horizon\": " + json_str(*opt.horizon_string);
+  if (opt.horizon) req += ", \"horizon\": " + json_str(encode_f64(*opt.horizon));
+  if (opt.horizon_text) req += ", \"horizon_text\": " + json_str(*opt.horizon_text);
   req += "}";
 
   const detail::Api api = detail::load(whowhen_lib);
@@ -699,7 +540,7 @@ inline std::string report_json(const Table& table, const Options& opt,
                           unit.data(), lbuf.data(), offsets.data(),
                           static_cast<int64_t>(labels.size()),
                           !tcol ? nullptr
-                                : datetime ? static_cast<const void*>(time_i.data())
+                                : datetime ? static_cast<const void*>(tcol->i64.data())
                                            : static_cast<const void*>(time_f.data()),
                           ecol ? event.data() : nullptr, ptrs.data(),
                           static_cast<int64_t>(arrays.size()), &out_ptr, &out_len);
@@ -711,6 +552,126 @@ inline std::string report_json(const Table& table, const Options& opt,
   if (rc != 0) throw std::runtime_error(text.empty() ? "whowhen_report failed with code " + std::to_string(rc) : text);
   if (!out_ptr) throw std::runtime_error("whowhen_report returned no text");
   return text;
+}
+
+// The "text" member of a report JSON: the whole report as Python prints it.
+inline std::string report_text(const std::string& report_json) {
+  const std::string& x = report_json;
+  size_t i = 0;
+  auto bad = [&](const char* what) -> void {
+    detail::fail("ValueError", std::string("report JSON: ") + what + " at byte " + std::to_string(i));
+  };
+  auto ws = [&]() {
+    while (i < x.size() && (x[i] == ' ' || x[i] == '\n' || x[i] == '\r' || x[i] == '\t')) ++i;
+  };
+  auto hex4 = [&]() -> unsigned {
+    if (i + 4 > x.size()) bad("short \\u escape");
+    unsigned u = 0;
+    for (int k = 0; k < 4; ++k) {
+      char c = x[i++];
+      u <<= 4;
+      if (c >= '0' && c <= '9') u |= static_cast<unsigned>(c - '0');
+      else if (c >= 'a' && c <= 'f') u |= static_cast<unsigned>(c - 'a' + 10);
+      else if (c >= 'A' && c <= 'F') u |= static_cast<unsigned>(c - 'A' + 10);
+      else bad("bad \\u escape");
+    }
+    return u;
+  };
+  // A JSON string starting at x[i] == '"', unescaped to UTF-8.
+  auto str = [&]() -> std::string {
+    std::string out;
+    ++i;
+    for (;;) {
+      if (i >= x.size()) bad("unterminated string");
+      char c = x[i++];
+      if (c == '"') return out;
+      if (c != '\\') { out += c; continue; }
+      if (i >= x.size()) bad("unterminated escape");
+      char e = x[i++];
+      switch (e) {
+        case '"': out += '"'; break;
+        case '\\': out += '\\'; break;
+        case '/': out += '/'; break;
+        case 'b': out += '\b'; break;
+        case 'f': out += '\f'; break;
+        case 'n': out += '\n'; break;
+        case 'r': out += '\r'; break;
+        case 't': out += '\t'; break;
+        case 'u': {
+          unsigned u = hex4();
+          if (u >= 0xD800 && u <= 0xDBFF && x.compare(i, 2, "\\u") == 0) {
+            i += 2;
+            unsigned lo = hex4();
+            if (lo < 0xDC00 || lo > 0xDFFF) bad("bad surrogate pair");
+            u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
+          }
+          if (u < 0x80) {
+            out += static_cast<char>(u);
+          } else if (u < 0x800) {
+            out += static_cast<char>(0xC0 | (u >> 6));
+            out += static_cast<char>(0x80 | (u & 0x3F));
+          } else if (u < 0x10000) {
+            out += static_cast<char>(0xE0 | (u >> 12));
+            out += static_cast<char>(0x80 | ((u >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (u & 0x3F));
+          } else {
+            out += static_cast<char>(0xF0 | (u >> 18));
+            out += static_cast<char>(0x80 | ((u >> 12) & 0x3F));
+            out += static_cast<char>(0x80 | ((u >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (u & 0x3F));
+          }
+          break;
+        }
+        default: bad("bad escape");
+      }
+    }
+  };
+  // Skips one value: strings read whole, containers by nesting depth, scalars to a delimiter.
+  auto skip = [&]() {
+    int depth = 0;
+    do {
+      ws();
+      if (i >= x.size()) bad("unexpected end");
+      char c = x[i];
+      if (c == '"') {
+        str();
+      } else if (c == '{' || c == '[') {
+        ++depth;
+        ++i;
+      } else if (c == '}' || c == ']') {
+        --depth;
+        ++i;
+      } else if (c == ',' || c == ':') {
+        ++i;
+      } else {
+        do ++i;
+        while (i < x.size() && x[i] != '\0' && std::strchr(",:{}[]\" \n\r\t", x[i]) == nullptr);
+      }
+    } while (depth > 0);
+  };
+  ws();
+  if (i >= x.size() || x[i] != '{') bad("expected '{'");
+  ++i;
+  for (;;) {
+    ws();
+    if (i < x.size() && x[i] == '}') break;
+    if (i >= x.size() || x[i] != '"') bad("expected a key");
+    const std::string key = str();
+    ws();
+    if (i >= x.size() || x[i] != ':') bad("expected ':'");
+    ++i;
+    ws();
+    if (key == "text") {
+      if (i >= x.size() || x[i] != '"') bad("\"text\" is not a string");
+      return str();
+    }
+    skip();
+    ws();
+    if (i < x.size() && x[i] == ',') { ++i; continue; }
+    if (i < x.size() && x[i] == '}') break;
+    bad("expected ',' or '}'");
+  }
+  detail::fail("KeyError", "the report JSON has no \"text\" member");
 }
 
 }  // namespace whowhen

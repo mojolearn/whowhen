@@ -1,12 +1,11 @@
 # Building libwhowhen's inputs from a data frame, as include/whowhen.h describes them and as the
-# Python adapter (src/whowhen/_native.py, with src/whowhen/panel.py) builds them, so the numbers
-# equal Python's bit for bit.
+# Python adapter (src/whowhen/_native.py) builds them, so the numbers equal Python's bit for bit.
 #
-# The Python adapter hands the core the table AFTER Panel has dropped repeated (unit, time) rows
-# (keeping the first) and stably sorted the rest by (unit, time), or by unit alone without a time
-# column. The core does the same itself, but the codes of a text column are numbered in order of
-# first appearance IN THAT SORTED TABLE, so this file sorts and deduplicates first, exactly as
-# Panel does, and only then numbers anything.
+# The rows go to the core in the table's own order: the core drops repeated (unit, time) rows
+# (keeping the first) and sorts by (unit, time) itself, and it renumbers every text column by
+# first appearance within each check, so any coding where equal values get equal codes and
+# missing is NaN gives the same report. Unit codes are still numbered in sorted order of the unit
+# values, with labels written as Python's str().
 
 # Python's str() of a unit value. Integers in decimal, text as it is, logicals as True/False,
 # doubles as Python's repr: a whole double below 1e16 in magnitude with ".0" ("17.0"); any other
@@ -141,26 +140,6 @@
        call. = FALSE)
 }
 
-# Equal, with missing equal to missing (pandas drop_duplicates treats NaN/NaT as equal).
-.same <- function(a, b) (is.na(a) & is.na(b)) | (!is.na(a) & !is.na(b) & a == b)
-
-# Row order of Panel: drop repeated (unit, time) rows keeping the first, then sort stably by
-# (unit, time) (missing times last); by unit alone without a time column. Done as one stable
-# sort followed by dropping each row equal to the one before it, which keeps the first
-# occurrence of each (unit, time) and is the same result.
-.panel_rows <- function(code, tk) {
-  if (is.null(tk)) return(order(code, method = "radix"))
-  keys <- if (tk$datetime) list(tk$sec, tk$sub) else list(tk$value)
-  o <- do.call(order, c(list(code), keys, list(method = "radix", na.last = TRUE)))
-  n <- length(o)
-  if (n < 2) return(o)
-  a <- o[-n]
-  b <- o[-1]
-  dup <- code[a] == code[b]
-  for (k in keys) dup <- dup & .same(k[a], k[b])
-  o[c(TRUE, !dup)]
-}
-
 # One table column -> list(values = double, numeric = logical), as _columns_of() in Python:
 # numbers and logicals as their values (NA -> NaN), anything else as codes 0, 1, ... in order of
 # first appearance (equal values, equal codes; missing -> NaN), as pandas.factorize.
@@ -182,67 +161,8 @@
   list(values = v, numeric = FALSE)
 }
 
-# A horizon for a datetime time column, as pandas.Timedelta reads it -> nanoseconds (double).
-# Accepts one or more <number><unit> parts ("12h", "1h30min", "1.5D"); units W, D, h, min (or m,
-# T), s, ms, us, ns and their long names. Months and years are refused because their length
-# varies. LIMITATION: the parts are summed in doubles, which is exact up to 2^53 ns (104 days)
-# for any total and beyond that for a single part; pandas sums int64.
-.horizon_ns <- function(h, time_name) {
-  if (is.numeric(h)) {
-    stop(sprintf(paste0("TypeError: time column '%s' is a datetime, so offsets need a unit, for ",
-                        "example '6h' or '30D'; got %s"), time_name, .py_str(h)), call. = FALSE)
-  }
-  s <- gsub("[[:space:]]+", "", h)
-  if (grepl("[0-9](M|Y|y|months?|years?)($|[0-9])", s) || grepl("^(M|Y|y)$", s)) {
-    stop(sprintf(paste0("ValueError: horizon '%s': months and years are refused because their ",
-                        "length varies; give days or weeks, for example '30D'"), h), call. = FALSE)
-  }
-  units <- c(weeks = 604800e9, week = 604800e9, W = 604800e9, w = 604800e9,
-             days = 86400e9, day = 86400e9, D = 86400e9, d = 86400e9,
-             hours = 3600e9, hour = 3600e9, hrs = 3600e9, hr = 3600e9, h = 3600e9, H = 3600e9,
-             minutes = 60e9, minute = 60e9, mins = 60e9, min = 60e9, T = 60e9,
-             milliseconds = 1e6, millisecond = 1e6, millis = 1e6, milli = 1e6, ms = 1e6, L = 1e6,
-             microseconds = 1e3, microsecond = 1e3, micros = 1e3, micro = 1e3, us = 1e3, U = 1e3,
-             nanoseconds = 1, nanosecond = 1, nanos = 1, nano = 1, ns = 1, N = 1,
-             seconds = 1e9, second = 1e9, secs = 1e9, sec = 1e9, s = 1e9, S = 1e9,
-             m = 60e9)
-  # Longest unit names first so "min" is not read as "m" followed by "in".
-  alt <- paste(names(units)[order(-nchar(names(units)))], collapse = "|")
-  sign <- 1
-  if (startsWith(s, "-")) { sign <- -1; s <- substring(s, 2) }
-  else if (startsWith(s, "+")) s <- substring(s, 2)
-  total <- 0
-  n_parts <- 0
-  re <- paste0("^([0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(", alt, ")")
-  while (nchar(s) > 0) {
-    m <- regmatches(s, regexec(re, s, perl = TRUE))[[1]]
-    if (length(m) == 0) {
-      stop(sprintf(paste0("ValueError: horizon '%s' is not a duration; write a number and a ",
-                          "unit, for example '45s', '90min', '12h', '30D' or '2W'"), h),
-           call. = FALSE)
-    }
-    num <- m[2]
-    mult <- units[[m[3]]]
-    if (grepl(".", num, fixed = TRUE)) {
-      whole <- sub("\\..*$", "", num)
-      fr <- sub("^[^.]*\\.", "", num)
-      wv <- if (whole == "") 0 else as.numeric(whole)
-      fv <- if (fr == "") 0 else round(.strtod(paste0("0.", fr)) * mult)
-      total <- total + wv * mult + fv
-    } else {
-      total <- total + as.numeric(num) * mult
-    }
-    n_parts <- n_parts + 1
-    s <- substring(s, nchar(m[1]) + 1)
-  }
-  if (n_parts == 0) {
-    stop(sprintf("ValueError: horizon '%s' is not a duration", h), call. = FALSE)
-  }
-  sign * total
-}
-
 # Text -> double with the C library's correctly rounded strtod; text that is not a whole number
-# literal -> NA.
+# literal -> NA. The tests read the shared cases' tables with it, as pandas.read_csv does.
 .strtod <- function(x) .Call(C_ww_strtod, enc2native(as.character(x)))
 
 # A double as the core writes floats: "f64:" and the 16 hex digits of its IEEE bits, big-endian.

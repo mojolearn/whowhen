@@ -164,8 +164,14 @@ def run_text(df: pd.DataFrame, unit: str, time, event, *, features, horizon, rep
            "columns": [{"name": n, "numeric": b} for n, b in zip(names, numeric)],
            "features": feats, "repeats": int(repeats), "random": bool(random), "seed": int(seed),
            "n_pairs": int(n_pairs), "mojolearn": mojolearn_core()}
+    from . import __doi__, __version__
+    from .scorers import _doi
+    req["whowhen_version"], req["whowhen_doi"] = __version__, __doi__
+    req["scorer_doi"] = _doi("mojolearn").get("doi")
     if horizon is not None:
-        req["horizon"] = _f64(panel.offset(horizon))
+        # what the user wrote, and pandas' reading of it, so Python reads every format pandas does
+        req["horizon"] = horizon if isinstance(horizon, str) else _f64(horizon)
+        req["horizon_value"] = _f64(panel.offset(horizon))
         req["horizon_text"] = str(horizon)
     if only is not None:
         req["only"] = list(only)
@@ -224,6 +230,7 @@ def to_report(raw: dict, df_cols_unused=None):
     if info.get("offset") is not None:
         info["offset"] = [str(_offset_value(panel, x)) for x in info["offset"]]
     rep = Report(scorer=scorer, info=info, skipped=raw.get("skipped", {}))
+    rep.core_text = raw.get("text")   # the report as the core prints it, for every language
     pt = raw.get("pair_tests")
     if pt is not None:
         pinfo = pt["info"]

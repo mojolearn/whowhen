@@ -17,7 +17,8 @@ function [rep, text] = whowhen_report(data, varargin)
 %             or a struct whose fields are named sets of names (struct('raw', {{'hr'}}, ...)).
 %   horizon   [] or, for forecasting, how far ahead the event is predicted: a number in the time
 %             column's scale, or for date-times text with a unit ('45s', '90min', '12h', '30D',
-%             '2W', also 'ms', 'us', 'ns'; months and years are refused).
+%             '2W', also 'ms', 'us', 'ns'; months and years are refused). It is passed to the
+%             core as written; the core reads it and refuses what it cannot read.
 %   repeats   how many times every check runs (default 3).
 %   random    false (default): fixed unit groups, seed 0. true: held-out units drawn at random
 %             from a seed drawn here with randi (or given with 'seed', S); the report records it.
@@ -26,17 +27,15 @@ function [rep, text] = whowhen_report(data, varargin)
 %             variables WHOWHEN_LIB and MOJOLEARN_CORE_LIB, else lib/ next to this file.
 %
 %   rep is the report JSON decoded with jsondecode, every "f64:<hex>" float turned into its exact
-%   double (see whowhen_decode). A refusal of the core is raised as an error with identifier
+%   double (see whowhen_decode); rep.text is the printed report, as Python prints it. A refusal of the core is raised as an error with identifier
 %   whowhen:ValueError, whowhen:KeyError or whowhen:TypeError. Print it with whowhen_show(rep).
 %
-%   The inputs are built exactly as whowhen's Python package builds them (src/whowhen/_native.py
-%   and panel.py), so both give the same numbers bit for bit: rows with a repeated (unit, time)
-%   are dropped (first kept), rows are stably sorted by (unit, time), units are coded in sorted
-%   order (numbers by value, text by UTF-8 bytes), text columns are coded in order of first
-%   appearance in the sorted rows, and unit labels are written as Python's str() writes them.
-%   Known limits: a double unit column is labeled like a Python float ("17.0"), so pass integer
-%   ids as an integer class (int32, int64) to get "17"; a single column is widened to double
-%   first; a MATLAB categorical column is coded by first appearance, not by its category order.
+%   Rows go to the core as given: the core drops repeated (unit, time) rows (first kept), sorts
+%   by (unit, time) and renumbers text columns itself. This package codes units in sorted order
+%   (numbers by value, text by UTF-8 bytes) and writes unit labels as Python's str() writes
+%   them, so both packages give the same numbers bit for bit. Known limits: a double unit column
+%   is labeled like a Python float ("17.0"), so pass integer ids as an integer class (int32,
+%   int64) to get "17"; a single column is widened to double first.
 
 opt = struct('unit', [], 'time', [], 'event', [], 'features', [], 'horizon', [], 'repeats', 3, ...
              'random', false, 'n_pairs', 20000, 'seed', [], 'lib', '', 'mojolearn', '');
@@ -123,26 +122,7 @@ if ~isempty(ename)
   ev = double(E.x);
 end
 
-% ---- rows: drop repeated (unit, time) keeping the first, stable sort by (unit, time)
-if isempty(tkey)
-  [~, p] = sort(code);
-else
-  [~, p1] = sort(tkey);
-  [~, p2] = sort(code(p1));
-  p = p1(p2);
-  cs = code(p);
-  ts = tkey(p);
-  same = cs(2:end) == cs(1:end-1) & ts(2:end) == ts(1:end-1);
-  if isfloat(ts)
-    same = same | (cs(2:end) == cs(1:end-1) & isnan(ts(2:end)) & isnan(ts(1:end-1)));
-  end
-  p = p([true; ~same(:)]);
-end
-code = code(p);
-if ~isempty(tkey), tkey = tkey(p); end
-if ~isempty(ev), ev = ev(p); end
-
-% ---- every other column, in table order
+% ---- every other column, in table order (rows as given: the core dedupes and sorts)
 arrays = {};
 cjson = {};
 for j = 1:numel(names)
@@ -152,10 +132,10 @@ for j = 1:numel(names)
   C = cols(j);
   switch C.kind
     case {'num', 'int', 'logical'}
-      a = double(C.x(p));
+      a = double(C.x);
       numeric = true;
     otherwise
-      a = factorize(C.x(p), C.miss(p));
+      a = text_codes(C.x, C.miss);
       numeric = false;
   end
   arrays{end+1} = a; %#ok<AGROW>
@@ -180,38 +160,18 @@ else
   fjson = ww_json_list(f);
 end
 
-% ---- horizon
+% ---- horizon: sent as written; the core reads it ('12h', or a number in the time column's scale)
 hjson = '';
 h = opt.horizon;
 if isa(h, 'string'), h = char(h); end
 if ~isempty(h)
-  if isempty(tname)
-    error('whowhen:ValueError', 'an offset or a horizon needs a time column');
-  end
-  if isdt
-    if ~ischar(h)
-      error('whowhen:TypeError', ['time column ''%s'' is a datetime, so offsets need a unit, ' ...
-            'for example ''6h'' or ''30D''; got %s'], tname, num2str(h));
-    end
-    hval = double(ww_timedelta_ns(h));
-    htxt = h;
-  elseif ischar(h)
-    hval = str2double(h);
-    if isnan(hval)
-      error('whowhen:ValueError', 'horizon %s is not a number in the time column''s scale', h);
-    end
-    htxt = h;
+  if ischar(h) && size(h, 1) == 1
+    hjson = [', "horizon": ' ww_json_str(h)];
   elseif isnumeric(h) && isscalar(h) && isreal(h)
-    hval = double(h);
-    if isinteger(h)
-      htxt = ww_int_dec(h);
-    else
-      htxt = ww_py_float(h);
-    end
+    hjson = sprintf(', "horizon": "f64:%s"', lower(num2hex(double(h))));
   else
     error('whowhen:TypeError', 'horizon must be a number or text with a unit');
   end
-  hjson = sprintf(', "horizon": "f64:%s", "horizon_text": %s', lower(num2hex(hval)), ww_json_str(htxt));
 end
 
 % ---- seed
@@ -381,24 +341,14 @@ end
 code = int64(code);
 end
 
-function codes = factorize(x, miss)
-% Codes 0, 1, 2, ... in order of first appearance (pandas.factorize); NaN where missing.
-n = numel(miss);
-codes = nan(n, 1);
+function codes = text_codes(x, miss)
+% Equal values get equal codes, NaN where missing; the core renumbers by first appearance.
+codes = nan(numel(miss), 1);
 ok = find(~miss(:));
-if isempty(ok)
-  return;
+if ~isempty(ok)
+  [~, ~, j] = unique(x(ok));
+  codes(ok) = j(:) - 1;
 end
-[~, ~, j] = unique(x(ok));
-j = j(:);
-[js, ord] = sort(j);                      % stable: first row of each value leads its run
-lead = [true; js(2:end) ~= js(1:end-1)];
-first = zeros(max(j), 1);
-first(js(lead)) = ord(lead);
-[~, byfirst] = sort(first);
-rank = zeros(numel(first), 1);
-rank(byfirst) = 0:numel(first) - 1;
-codes(ok) = rank(j);
 end
 
 function [libpath, mojo] = libraries(opt)

@@ -176,3 +176,5 @@ def test_native_equals_python(name, monkeypatch):
     _same(a, b)
     keep = lambda r: [line for line in repr(r).splitlines() if "scorer" not in line]
     assert keep(py) == keep(nat)
+    # the core prints the report itself, for every language: exactly Python's text
+    assert nat.core_text == repr(nat)

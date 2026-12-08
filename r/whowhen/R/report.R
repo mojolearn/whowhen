@@ -14,7 +14,8 @@
 #'   list of character vectors, each set checked side by side.
 #' @param horizon optional: how far ahead the event is predicted, in the time column's scale (a
 #'   number), or for a datetime time column a string with a unit: "45s", "90min", "12h", "30D",
-#'   "2W" (also "ms", "us", "ns"). Months and years are refused because their length varies.
+#'   "2W" (also "ms", "us", "ns"). The core reads it as pandas.Timedelta does and refuses months
+#'   and years (their length varies) and a bare number for a datetime column.
 #' @param repeats how many times every check is run.
 #' @param random draw held-out units at random instead of the fixed groups; the seed drawn (with
 #'   R's random number generator) is recorded in the report.
@@ -23,8 +24,9 @@
 #' @param mojolearn path of libmojolearn_core; default the environment variable
 #'   MOJOLEARN_CORE_LIB.
 #' @return the report as a list of class "whowhen_report", with the members of the core's report
-#'   JSON (scorer, info, skipped, and one member per part that ran: pair_tests, by_gap,
-#'   importance, record_wise, temporal_split, out_of_time, time_only). Every float is the exact
+#'   JSON (scorer, info, skipped, text, and one member per part that ran: pair_tests, by_gap,
+#'   importance, record_wise, temporal_split, out_of_time, time_only). text is the whole printed
+#'   report, exactly as Python prints it; print() writes it. Every float is the exact
 #'   double the core computed. Offsets (info$offset, by_gap gap_lo/gap_hi) are in the time
 #'   column's scale, nanoseconds for a datetime time column.
 #' @export
@@ -61,19 +63,19 @@ whowhen_report <- function(df, unit, time = NULL, event = NULL, features = NULL,
   }
   if (nrow(df) == 0L) stop("ValueError: the table has no rows", call. = FALSE)
 
-  # Unit codes in sorted order of the unit values, then Panel's row order.
+  # Unit codes in sorted order of the unit values. The rows stay in the table's order: the core
+  # drops repeated (unit, time) rows and sorts by (unit, time) itself.
   uc <- .unit_codes(df[[unit]], unit)
   tk <- if (is.null(time)) NULL else .time_keys(df[[time]], time)
-  rows <- .panel_rows(uc$code, tk)
   datetime <- !is.null(tk) && tk$datetime
 
   t_arr <- NULL
   if (!is.null(tk)) {
-    t_arr <- if (datetime) .Call(C_ww_ns_bits, tk$sec[rows], tk$sub[rows]) else tk$value[rows]
+    t_arr <- if (datetime) .Call(C_ww_ns_bits, tk$sec, tk$sub) else tk$value
   }
   e_arr <- NULL
   if (!is.null(event)) {
-    e <- df[[event]][rows]
+    e <- df[[event]]
     if (!((is.numeric(e) || is.logical(e)) && !is.object(e))) {
       stop(sprintf("TypeError: event column '%s' must be numbers or logicals", event),
            call. = FALSE)
@@ -85,13 +87,15 @@ whowhen_report <- function(df, unit, time = NULL, event = NULL, features = NULL,
   columns <- vector("list", length(keep))
   meta <- vector("list", length(keep))
   for (j in seq_along(keep)) {
-    cv <- .column_values(df[[keep[j]]][rows])
+    cv <- .column_values(df[[keep[j]]])
     columns[[j]] <- cv$values
     meta[[j]] <- list(name = cols[keep[j]], numeric = cv$numeric)
   }
 
-  horizon_f64 <- NULL
-  horizon_text <- NULL
+  # The horizon as the user wrote it; the core reads it (durations as pandas.Timedelta does) and
+  # shows it in the report. Text goes as the JSON string itself ("12h"); a number exactly, as
+  # "f64:" and its IEEE bits (JSON number text is not read exactly).
+  horizon_json <- NULL
   if (!is.null(horizon)) {
     if (length(horizon) != 1L || is.na(horizon)) {
       stop("TypeError: horizon must be one number or one duration string", call. = FALSE)
@@ -99,21 +103,14 @@ whowhen_report <- function(df, unit, time = NULL, event = NULL, features = NULL,
     if (is.null(time)) {
       stop("ValueError: an offset or a horizon needs a time column", call. = FALSE)
     }
-    hv <- if (datetime) {
-      .horizon_ns(horizon, time)
-    } else if (is.numeric(horizon)) {
-      as.double(horizon)
+    if (is.factor(horizon)) horizon <- as.character(horizon)
+    horizon_json <- if (is.character(horizon)) {
+      enc2utf8(horizon)
+    } else if (is.numeric(horizon) && !is.object(horizon)) {
+      .f64(horizon)
     } else {
-      v <- .strtod(trimws(as.character(horizon)))
-      if (is.na(v)) {
-        stop(sprintf("ValueError: could not convert string to float: '%s'", horizon),
-             call. = FALSE)
-      }
-      v
+      stop("TypeError: horizon must be one number or one duration string", call. = FALSE)
     }
-    horizon_f64 <- .f64(hv)
-    # As Python's str(horizon): an R integer 12L is "12", a double 12 is "12.0".
-    horizon_text <- if (is.character(horizon)) enc2utf8(horizon) else .py_str(horizon)
   }
   seed <- if (random) as.integer(floor(stats::runif(1L) * 2^31)) else 0L
 
@@ -130,14 +127,11 @@ whowhen_report <- function(df, unit, time = NULL, event = NULL, features = NULL,
     seed = seed,
     n_pairs = n_pairs
   )
-  if (!is.null(horizon_f64)) {
-    req$horizon <- horizon_f64
-    req$horizon_text <- horizon_text
-  }
+  if (!is.null(horizon_json)) req$horizon <- horizon_json
   json <- jsonlite::toJSON(req, auto_unbox = TRUE, null = "null", na = "null")
   request <- charToRaw(enc2utf8(as.character(json)))
 
-  res <- .Call(C_ww_report, lib, request, uc$code[rows], uc$labels, t_arr, e_arr, columns)
+  res <- .Call(C_ww_report, lib, request, uc$code, uc$labels, t_arr, e_arr, columns)
   text <- rawToChar(res$text)
   Encoding(text) <- "UTF-8"
   if (res$code != 0L) stop(text, call. = FALSE)

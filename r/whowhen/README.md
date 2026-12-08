@@ -45,12 +45,18 @@ r$pair_tests$reidentification[[1]]$auc
 repeats = 3L, random = FALSE, n_pairs = 20000L)` takes the same settings as the Python
 `whowhen.report`. `features` is a character vector, `"whowhenall"`, or a named list of character
 vectors. The time column may be numbers, `Date`, `POSIXct`, or ISO 8601 UTC text; for a datetime
-column `horizon` is a string such as `"45s"`, `"90min"`, `"12h"`, `"30D"` or `"2W"` (months and
-years are refused because their length varies).
+column `horizon` is a string such as `"45s"`, `"90min"`, `"12h"`, `"30D"` or `"2W"`. The package
+hands the horizon to the core as written (a number exactly, as its IEEE bits); the core reads it
+as `pandas.Timedelta` does and refuses months and years (their length varies) and a bare number
+for a datetime column.
+
+The rows go to the core in the table's order: the core drops repeated (unit, time) rows, keeping
+the first, and sorts by (unit, time) itself.
 
 The result is the core's report as a list of class `"whowhen_report"` (members `scorer`, `info`,
-`skipped`, and one per part that ran), every float the exact double the core computed. Offsets
-are in the time column's scale, nanoseconds for a datetime column.
+`skipped`, `text`, and one per part that ran), every float the exact double the core computed.
+Offsets are in the time column's scale, nanoseconds for a datetime column. `text` is the whole
+printed report, exactly as Python prints it, and `print()` writes it.
 
 Unit labels are written as Python's `str()` writes them. A double unit value of magnitude 1e16 or
 more, or below 1e-4, is written differently from Python and can change the fixed unit groups:
@@ -59,8 +65,8 @@ use integer or text unit identifiers.
 ## Tests
 
 The tests replay the shared cases in the repository's `tests/cases` (or `WHOWHEN_CASES`) and
-compare the report to the recorded one bit for bit. They are skipped unless both variables are
-set.
+compare the report to the recorded one bit for bit, the printed text included, and check that
+`print()` writes exactly the recorded text. They are skipped unless both variables are set.
 
 ```
 WHOWHEN_LIB=... MOJOLEARN_CORE_LIB=... Rscript -e 'testthat::test_dir("r/whowhen/tests/testthat", package = "whowhen", load_package = "installed")'

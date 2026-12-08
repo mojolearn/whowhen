@@ -13,6 +13,8 @@ from whowhen.frame import Table
 from whowhen.json import Doc, parse
 from whowhen.report import Options, run_report, py_repr
 from whowhen.scorer import Scorer
+from whowhen.duration import duration_ns, number as parse_number
+from whowhen.fmt import py_repr as float_repr, fixed, timedelta, commas, np_round3
 
 comptime WHOWHEN_ABI_VERSION = 1
 
@@ -117,11 +119,41 @@ def _options(d: Doc, t: Table) raises -> Options:
     o.seed = _int(d, d.get(0, "seed"), 0)
     o.n_pairs = _int(d, d.get(0, "n_pairs"), 20000)
     o.bootstrap = _int(d, d.get(0, "bootstrap"), 2000)
+    if not d.missing(d.get(0, "whowhen_version")):
+        o.whowhen_version = _str(d, d.get(0, "whowhen_version"))
+    if not d.missing(d.get(0, "whowhen_doi")):
+        o.whowhen_doi = _str(d, d.get(0, "whowhen_doi"))
+    var sd = d.get(0, "scorer_doi")
+    if sd >= 0:
+        o.scorer_doi = _str(d, sd)  # null: no DOI line
     var hz = d.get(0, "horizon")
-    if not d.missing(hz):
+    var hv = d.get(0, "horizon_value")
+    if not d.missing(hz) or not d.missing(hv):
+        if not t.has_time:
+            raise Error("ValueError: a horizon needs a time column")
         o.has_horizon = True
-        o.horizon = _num(d, hz)
-        o.horizon_text = _str(d, d.get(0, "horizon_text"))
+        var text = _str(d, d.get(0, "horizon_text"))
+        if not d.missing(hv):
+            # the adapter already read it (Python: pandas.Timedelta), in the time column's scale
+            o.horizon = _num(d, hv)
+        elif d.nodes[hz].kind == 3 and not d.nodes[hz].s.startswith("f64:"):
+            var given = d.nodes[hz].s
+            if text.byte_length() == 0:
+                text = given
+            if t.datetime:
+                o.horizon = Float64(duration_ns(given))
+            else:
+                o.horizon = parse_number(given)
+        else:
+            var x = _num(d, hz)
+            var shown = String(Int(x)) if Float64(Int(x)) == x else float_repr(x)
+            if text.byte_length() == 0:
+                text = shown
+            if t.datetime:
+                raise Error("TypeError: time column " + py_repr(t.time_name) + " is a datetime, so offsets need a "
+                            + "unit, for example '6h' or '30D'; got " + shown)
+            o.horizon = x
+        o.horizon_text = text
     var only = d.get(0, "only")
     if not d.missing(only):
         for c in d.nodes[only].children:
@@ -311,3 +343,40 @@ def whowhen_test_numeric(op: Int, x: Int, n: Int, q: Float64, dst: Int) abi("C")
     else:
         return -1
     return 0
+
+
+@export
+def whowhen_test_fmt(op: Int, x: Float64, n: Int, out_ptr: Int, out_len: Int) abi("C") -> Int:
+    """Test surface for the report's text: op 0 repr(x); 1 format(x, ".3f"); 2 format(x, "+.3f");
+    3 str(pd.Timedelta(n, unit="ns")); 4 format(n, ","); 5 format(np.round(x, 3), ".3f")."""
+    var s: String
+    if op == 0:
+        s = float_repr(x)
+    elif op == 1:
+        s = fixed(x, 3)
+    elif op == 2:
+        s = fixed(x, 3, True)
+    elif op == 3:
+        s = timedelta(n)
+    elif op == 4:
+        s = commas(n)
+    else:
+        s = fixed(np_round3(x), 3)
+    _give(s, out_ptr, out_len)
+    return 0
+
+
+@export
+def whowhen_test_duration(text: Int, n: Int, dst: Int, out_ptr: Int, out_len: Int) abi("C") -> Int:
+    """Test surface: a horizon string to nanoseconds (into *dst), or the refusal's words."""
+    var raw = List[UInt8](capacity=n)
+    var tp = MutPointer[UInt8, MutUntrackedOrigin](unsafe_from_address=text)
+    for i in range(n):
+        raw.append(tp[i])
+    try:
+        _i64(dst)[0] = Int64(duration_ns(String(unsafe_from_utf8=Span(raw))))
+        _give(String(""), out_ptr, out_len)
+        return 0
+    except e:
+        _give(String(e), out_ptr, out_len)
+        return 1
