@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The compiled core: whowhen's checks in libwhowhen, called through its C interface.
 
 `report()` runs here when libwhowhen and the Mojolearn core library (libmojolearn_core) can be
@@ -74,6 +75,29 @@ def mojolearn_core() -> str | None:
         if hits:
             return str(hits[0])
     return None
+
+
+def citation() -> str | None:
+    """The core's citation text (whowhen_citation), or None when libwhowhen cannot be loaded."""
+    if os.environ.get("WHOWHEN_ENGINE") == "python":
+        return None
+    try:
+        lib = library()
+    except (OSError, RuntimeError):
+        return None
+    if lib is None:
+        return None
+    try:
+        fn = lib.whowhen_citation
+    except AttributeError:      # a libwhowhen built before the entry existed
+        return None
+    fn.restype = ctypes.c_int64
+    fn.argtypes = [ctypes.c_int64] * 2
+    out_ptr, out_len = ctypes.c_int64(0), ctypes.c_int64(0)
+    fn(ctypes.addressof(out_ptr), ctypes.addressof(out_len))
+    text = ctypes.string_at(out_ptr.value, out_len.value).decode()
+    lib.whowhen_free(out_ptr.value)
+    return text
 
 
 def available() -> bool:

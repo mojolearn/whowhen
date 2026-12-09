@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """whowhen: check a table of repeated observations for re-identification and time-order signal.
 
     import whowhen as ww
@@ -14,4 +15,20 @@ __version__ = "0.3.1"
 __doi__ = "10.5281/zenodo.24406266"   # every version of whowhen
 
 from .report import Report, report  # noqa: E402
-__all__ = ["report", "Report", "__version__"]
+
+
+def cite() -> str:
+    """BibTeX for whowhen: the paper, then a software entry with the installed version.
+
+    The text is the compiled core's (the C entry whowhen_citation), the same in every language;
+    where the core does not run, the package's copy of it. ``whowhen --cite`` prints it.
+    """
+    from . import _native
+    text = _native.citation()
+    if text is None:
+        from ._citation import text as copy
+        text = copy(__version__)
+    return text
+
+
+__all__ = ["report", "Report", "cite", "__version__"]

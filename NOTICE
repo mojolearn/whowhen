@@ -1,2 +1,19 @@
 whowhen
 Copyright 2026 Andrew Hendel
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Mojo (R) is a trademark of Modular, Inc. whowhen is an independent project.
+It is not a product of Modular, Inc., and it is not endorsed, approved or
+validated by Modular, Inc.
+
+Modular components
+------------------
+whowhen's compiled core, libwhowhen, is written in Mojo and built with
+Modular's toolchain. The Mojo compiler, tooling and standard library are
+licensed by Modular Inc under the Apache License v2.0 with LLVM Exceptions
+(https://github.com/modular/modular).
+
+The platform wheels carry libwhowhen only. The Mojo runtime libraries it
+loads come from the mojolearn package, installed separately as a dependency;
+whowhen does not redistribute them.

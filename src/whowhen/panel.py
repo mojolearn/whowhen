@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The input: one table with a unit column and, usually, a time column."""
 from __future__ import annotations
 

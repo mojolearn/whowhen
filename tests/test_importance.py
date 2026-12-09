@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Column importance puts the planted columns on top for their own test."""
 import numpy as np
 import pytest

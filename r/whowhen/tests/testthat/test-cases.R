@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Every shared case: the R package's report on the case's table equals the core's report the
 # case recorded, member for member and bit for bit (identical() on the doubles' bits, so NaN
 # equals NaN and 0 differs from -0), the printed text included; and print() writes exactly that
@@ -62,4 +63,12 @@ test_that("inputs are built as the Python adapter builds them", {
   cv <- whowhen:::.column_values(c("b", NA, "a", "b"))
   expect_identical(cv$values, c(0, NaN, 1, 0))
   expect_false(cv$numeric)
+})
+
+test_that("whowhen_cite prints the core's citation", {
+  skip_if(!nzchar(Sys.getenv("WHOWHEN_LIB")), "needs WHOWHEN_LIB")
+  out <- capture.output(c <- whowhen_cite())
+  expect_true(grepl("doi           = {10.48550/arXiv.2611.34493}", c, fixed = TRUE))
+  expect_true(grepl("@software{whowhen_software,", c, fixed = TRUE))
+  expect_false(grepl("@VERSION@", c, fixed = TRUE))
 })

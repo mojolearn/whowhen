@@ -94,7 +94,14 @@ int64_t whowhen_report(const char *request, int64_t request_len, int64_t n_rows,
                        const double *const *columns, int64_t n_columns,
                        char **out_ptr, int64_t *out_len);
 
-/* Free a text whowhen_report returned. */
+/* The citation text of this library: the paper's BibTeX entry (arXiv), then a software entry with
+ * this library's version and where that release's Version DOI is found on Zenodo. Sets *out_ptr
+ * to a NUL-ended UTF-8 text of *out_len bytes (free it with whowhen_free) and returns 0. Every
+ * language package prints this text as it is. Added in 0.3.1 without an ABI change: look it up by
+ * name, and treat its absence as a library built before it. */
+int64_t whowhen_citation(char **out_ptr, int64_t *out_len);
+
+/* Free a text whowhen_report or whowhen_citation returned. */
 int64_t whowhen_free(char *ptr);
 
 #ifdef __cplusplus

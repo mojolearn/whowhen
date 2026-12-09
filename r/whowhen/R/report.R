@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 #' Check a table of repeated observations per unit for re-identification and time-order signals
 #'
 #' Runs every check the table supports in the compiled whowhen core (libwhowhen), which scores

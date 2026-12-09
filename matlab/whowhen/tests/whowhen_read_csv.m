@@ -7,6 +7,8 @@ function data = whowhen_read_csv(path)
 %   int64), else double with NaN; True/False columns with no missing cell become logical; any other
 %   column is a cellstr with '' for missing. Floats are parsed by str2double, which is correctly
 %   rounded; pandas' default C parser is not guaranteed to be (a one-ulp difference would show).
+
+% SPDX-License-Identifier: Apache-2.0
 txt = fileread(path);
 if numel(txt) >= 3 && all(double(txt(1:3)) == [239 187 191])
   txt = txt(4:end);                 % UTF-8 BOM (Octave)

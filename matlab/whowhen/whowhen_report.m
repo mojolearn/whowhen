@@ -37,6 +37,8 @@ function [rep, text] = whowhen_report(data, varargin)
 %   is labeled like a Python float ("17.0"), so pass integer ids as an integer class (int32,
 %   int64) to get "17"; a single column is widened to double first.
 
+% SPDX-License-Identifier: Apache-2.0
+
 opt = struct('unit', [], 'time', [], 'event', [], 'features', [], 'horizon', [], 'repeats', 3, ...
              'random', false, 'n_pairs', 20000, 'seed', [], 'lib', '', 'mojolearn', '');
 if mod(numel(varargin), 2) ~= 0

@@ -146,10 +146,12 @@ using ReportFn = int64_t (*)(const char*, int64_t, int64_t, const int64_t*, cons
                              const int64_t*, int64_t, const void*, const double*,
                              const double* const*, int64_t, char**, int64_t*);
 using FreeFn = int64_t (*)(char*);
+using CitationFn = int64_t (*)(char**, int64_t*);
 
 struct Api {
   ReportFn report = nullptr;
   FreeFn free_text = nullptr;
+  CitationFn citation = nullptr;  // null in a libwhowhen built before whowhen_citation
 };
 
 // libwhowhen at `path`, loaded once per path and kept loaded (never dlclose'd).
@@ -176,6 +178,7 @@ inline Api load(const std::string& path) {
   Api api;
   api.report = reinterpret_cast<ReportFn>(sym("whowhen_report"));
   api.free_text = reinterpret_cast<FreeFn>(sym("whowhen_free"));
+  api.citation = reinterpret_cast<CitationFn>(::dlsym(h, "whowhen_citation"));
   int64_t v = abi();
   if (v != kAbiVersion) {
     fail("RuntimeError", path + " has ABI " + std::to_string(v) + ", this wrapper needs " +
@@ -551,6 +554,20 @@ inline std::string report_json(const Table& table, const Options& opt,
   }
   if (rc != 0) throw std::runtime_error(text.empty() ? "whowhen_report failed with code " + std::to_string(rc) : text);
   if (!out_ptr) throw std::runtime_error("whowhen_report returned no text");
+  return text;
+}
+
+// BibTeX for whowhen: the paper, then a software entry with the library's version. The text is the
+// core's (whowhen_citation), the same in every language; print it as it is.
+inline std::string cite(const std::string& whowhen_lib = detail::env("WHOWHEN_LIB")) {
+  const detail::Api api = detail::load(whowhen_lib);
+  if (!api.citation) detail::fail("RuntimeError", whowhen_lib + " has no whowhen_citation; rebuild libwhowhen");
+  char* out_ptr = nullptr;
+  int64_t out_len = 0;
+  api.citation(&out_ptr, &out_len);
+  if (!out_ptr) throw std::runtime_error("whowhen_citation returned no text");
+  std::string text(out_ptr, static_cast<size_t>(out_len));
+  api.free_text(out_ptr);
   return text;
 }
 

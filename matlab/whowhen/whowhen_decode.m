@@ -6,6 +6,8 @@ function v = whowhen_decode(v)
 %   (jsondecode gives N x 1), so rep.info.offset is a 2 x 1 double.
 %
 %   rep = whowhen_decode(jsondecode(text))
+
+% SPDX-License-Identifier: Apache-2.0
 if ischar(v)
   if numel(v) == 20 && strncmp(v, 'f64:', 4)
     v = hex2num(v(5:20));

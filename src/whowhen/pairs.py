@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pair construction for the two pair tests.
 
 time order: two rows of one unit with no recorded event, a set offset

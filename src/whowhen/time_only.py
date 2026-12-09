@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Time-only baseline: how much of the task does elapsed time alone predict?
 
 Many event tasks on panel data can be scored well above chance from one

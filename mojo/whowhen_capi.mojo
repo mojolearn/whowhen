@@ -15,6 +15,7 @@ from whowhen.report import Options, run_report, py_repr
 from whowhen.scorer import Scorer
 from whowhen.duration import duration_ns, number as parse_number
 from whowhen.fmt import py_repr as float_repr, fixed, timedelta, commas, np_round3
+from whowhen.citation import citation_text
 
 comptime WHOWHEN_ABI_VERSION = 1
 
@@ -45,6 +46,15 @@ def _give(text: String, out_ptr: Int, out_len: Int):
     dst[n] = 0
     _i64(out_ptr)[0] = Int64(mem)
     _i64(out_len)[0] = Int64(n)
+
+
+@export
+def whowhen_citation(out_ptr: Int, out_len: Int) abi("C") -> Int:
+    """The citation text of this library (whowhen/citation.mojo): the paper's BibTeX entry, then a software entry
+    with this library's version and where that release's Version DOI is found. *out_ptr: a malloc'd NUL-ended UTF-8
+    text of *out_len bytes, freed with whowhen_free. Every language package prints it and adds nothing."""
+    _give(citation_text(), out_ptr, out_len)
+    return 0
 
 
 @export

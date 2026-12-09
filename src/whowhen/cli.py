@@ -1,8 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
 """Command line.
 
     whowhen rows.parquet --unit patient_id --time hour --event sepsis
     whowhen samples.csv --unit patient_id --event tumour
     whowhen demo
+    whowhen --cite
 
 Leave --time out for a table whose rows are not ordered in time.
 
@@ -32,6 +34,7 @@ from .report import report
 NAMES = ("reidentification", "time_order", "placebo", "record_wise_gap",
          "temporal_split_gap", "out_of_time_gap", "time_only",
          "time_only_gain")
+CITE_FOOTER = "To cite this run: whowhen --cite"
 OPS = {">": operator.gt, "<": operator.lt, ">=": operator.ge,
        "<=": operator.le}
 
@@ -64,14 +67,24 @@ def main() -> None:  # pragma: no cover
     ap = argparse.ArgumentParser(prog="whowhen", description=__doc__,
                                  formatter_class=argparse.RawTextHelpFormatter)
     argv = sys.argv[1:]
+    if "--cite" in argv:
+        # the text is the core's (whowhen_citation), printed as it is
+        from . import cite
+        print(cite(), end="")
+        raise SystemExit(0)
     if argv and argv[0] == "demo":
         demo = argparse.ArgumentParser(prog="whowhen demo",
                                        description="synthetic table with known answers")
         demo.add_argument("--repeats", type=int, default=3)
         args = demo.parse_args(argv[1:])
         from .demo import run_demo
-        raise SystemExit(0 if run_demo(args.repeats) else 1)
+        ok = run_demo(args.repeats)
+        if ok:
+            print(CITE_FOOTER, file=sys.stderr)
+        raise SystemExit(0 if ok else 1)
     r = ap
+    r.add_argument("--cite", action="store_true",
+                   help="Print BibTeX citation for whowhen and the installed version.")
     r.add_argument("table", type=Path, help="parquet or CSV")
     r.add_argument("--unit", required=True)
     r.add_argument("--time", default=None,
@@ -108,6 +121,7 @@ def main() -> None:  # pragma: no cover
                  features=args.features, horizon=horizon,
                  repeats=args.repeats, random=args.random)
     print(rep)
+    print(CITE_FOOTER, file=sys.stderr)
     if args.out:
         import json
         args.out.write_text(json.dumps(rep.to_dict(), indent=2, default=str)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The classifier that reads the pairs.
 
 Anything with ``fit(X, y)`` and ``predict_proba(X)`` works. ``X`` is a

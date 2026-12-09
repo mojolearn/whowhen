@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Exercise the public terminal interface without fitting a model."""
 import json
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Invariants and a planted-signal check for whowhen.validation.
 
 1. Both arms score one shared test set, and their training sets hold the

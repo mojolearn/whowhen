@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Building libwhowhen's inputs from a data frame, as include/whowhen.h describes them and as the
 # Python adapter (src/whowhen/_native.py) builds them, so the numbers equal Python's bit for bit.
 #

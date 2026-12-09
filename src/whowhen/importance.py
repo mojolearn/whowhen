@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Which columns carry the signal: a per-column ranking."""
 from __future__ import annotations
 

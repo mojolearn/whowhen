@@ -6,6 +6,7 @@ from whowhen.checks import (
     REID, TIME_ORDER, PLACEBO, kind_name, pair_tests, column_importance, PairTestsOut, TableRow, ImportanceRow,
 )
 from whowhen.frame import Panel, Table
+from whowhen.citation import WHOWHEN_VERSION, WHOWHEN_DOI
 from whowhen.json import Obj, jarray, jnum, jstr, jstrs, jint, jbool
 from whowhen.scorer import Scorer, N_ESTIMATORS, LEARNING_RATE, MAX_DEPTH
 from whowhen.util import is_nan, sorted_copy, argsort_stable
@@ -48,8 +49,8 @@ struct Options(Movable):
         self.n_pairs = 20000
         self.bootstrap = 2000
         self.only = List[String]()
-        self.whowhen_version = String("0.3.1")
-        self.whowhen_doi = String("10.5281/zenodo.24406266")
+        self.whowhen_version = String(WHOWHEN_VERSION)
+        self.whowhen_doi = String(WHOWHEN_DOI)
         self.scorer_doi = String("10.5281/zenodo.22068632")
 
 

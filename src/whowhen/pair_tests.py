@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The re-identification, time-order and placebo tests on pairs of rows."""
 from __future__ import annotations
 

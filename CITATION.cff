@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
+message: "If you use whowhen, please cite the paper below (preferred-citation). `whowhen --cite` prints BibTeX for it and for the installed release."
 title: "whowhen"
 type: software
 authors:
@@ -18,4 +18,7 @@ preferred-citation:
       family-names: Hendel
       orcid: "https://orcid.org/0009-0000-9877-3623"
   year: 2026
+  journal: "arXiv preprint arXiv:2611.34493"
+  doi: 10.48550/arXiv.2611.34493
+  url: "https://arxiv.org/abs/2611.34493"
   notes: "Under review at the Journal of Data-centric Machine Learning Research (DMLR)"

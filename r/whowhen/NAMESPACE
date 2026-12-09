@@ -1,4 +1,5 @@
 useDynLib(whowhen, .registration = TRUE)
 importFrom(jsonlite, toJSON, fromJSON, unbox)
 export(whowhen_report)
+export(whowhen_cite)
 S3method(print, whowhen_report)

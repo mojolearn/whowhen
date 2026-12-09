@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Forecast horizon, temporal split, time-only baseline, one call."""
 import numpy as np
 import pandas as pd
@@ -121,8 +122,8 @@ def test_random_run_records_its_seed(fast_scorer):
     assert f"seed {a.info['seed']}" in repr(a)
 
 
-def test_only_report_is_public():
-    assert ww.__all__ == ["report", "Report", "__version__"]
+def test_public_names():
+    assert ww.__all__ == ["report", "Report", "cite", "__version__"]
 
 
 def test_catboost_fallback_runs():

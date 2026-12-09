@@ -4,6 +4,8 @@ function ns = ww_iso_ns(c, name)
 %   fraction of up to 9 digits ".fffffffff" and an optional trailing "Z". Naive times are taken as
 %   UTC, as pandas does. Other offsets ("+02:00") and missing values are refused.
 %   Integer arithmetic only (days-from-civil, then seconds * 1e9 in int64); no datenum.
+
+% SPDX-License-Identifier: Apache-2.0
 c = c(:);
 n = numel(c);
 if n == 0

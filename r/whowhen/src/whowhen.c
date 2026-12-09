@@ -29,12 +29,14 @@ typedef int64_t (*ww_report_fn)(const char *, int64_t, int64_t, const int64_t *,
                                 const int64_t *, int64_t, const void *, const double *,
                                 const double *const *, int64_t, char **, int64_t *);
 typedef int64_t (*ww_free_fn)(char *);
+typedef int64_t (*ww_citation_fn)(char **, int64_t *);
 
 /* The library last opened. It stays open for the session (dlopen is reference counted; a new
  * path opens the new library and keeps the old one mapped, since nothing is unloaded safely). */
 static char *g_path = NULL;
 static ww_report_fn g_report = NULL;
 static ww_free_fn g_free = NULL;
+static ww_citation_fn g_citation = NULL; /* NULL in a libwhowhen built before whowhen_citation */
 
 static void ww_load(const char *path) {
     if (g_path != NULL && strcmp(g_path, path) == 0) return;
@@ -64,6 +66,7 @@ static void ww_load(const char *path) {
     g_path = p;
     g_report = rep;
     g_free = fr;
+    g_citation = (ww_citation_fn) dlsym(h, "whowhen_citation");
 }
 
 struct ww_out {
@@ -177,6 +180,23 @@ SEXP ww_report(SEXP lib, SEXP request, SEXP unit, SEXP labels, SEXP time, SEXP e
     return out;
 }
 
+/* .Call(C_ww_citation, lib): the core's citation text (whowhen_citation) as raw UTF-8. */
+SEXP ww_citation(SEXP lib) {
+    if (!isString(lib) || XLENGTH(lib) != 1 || STRING_ELT(lib, 0) == NA_STRING)
+        Rf_error("whowhen: the libwhowhen path must be one string");
+    const char *path = translateChar(STRING_ELT(lib, 0));
+    ww_load(path);
+    if (g_citation == NULL)
+        Rf_error("whowhen: '%s' has no whowhen_citation; rebuild libwhowhen", path);
+    struct ww_out o = {NULL, 0, g_free};
+    g_citation(&o.ptr, &o.len);
+    if (o.ptr == NULL || o.len < 0) {
+        ww_free_out(&o);
+        Rf_error("whowhen: whowhen_citation returned no text");
+    }
+    return R_ExecWithCleanup(ww_copy_out, &o, ww_free_out, &o);
+}
+
 /* POSIXct seconds -> list(sec = whole seconds, sub = nanoseconds in [0, 1e9)), both exact
  * doubles. sec = floor(x); sub = llround((x - sec) * 1e9), carried into sec at 1e9. Never
  * x * 1e9 in double, which is inexact above 2^53. Non-finite -> NA in both. */
@@ -263,6 +283,7 @@ SEXP ww_strtod(SEXP x) {
 
 static const R_CallMethodDef ww_calls[] = {
     {"C_ww_report", (DL_FUNC) &ww_report, 7},
+    {"C_ww_citation", (DL_FUNC) &ww_citation, 1},
     {"C_ww_split_posix", (DL_FUNC) &ww_split_posix, 1},
     {"C_ww_ns_bits", (DL_FUNC) &ww_ns_bits, 2},
     {"C_ww_strtod", (DL_FUNC) &ww_strtod, 1},

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
     Whowhen
 
@@ -21,7 +22,7 @@ using JSON3
 using Libdl
 using Tables
 
-export report, Report
+export report, Report, cite
 
 const ABI = 1
 
@@ -60,6 +61,22 @@ function _mojolearn_core()
                            "core library (libmojolearn_core.$(Libdl.dlext)); the core scores with it")
     isfile(path) || error("whowhen: MOJOLEARN_CORE_LIB is $(repr(path)), which is not a file")
     return path
+end
+
+"""    cite() -> String
+
+BibTeX for whowhen: the paper, then a software entry with the library's version. The text is the
+core's (the C entry `whowhen_citation`), the same in every language: `print(Whowhen.cite())`."""
+function cite()
+    h = _library()
+    fn = Libdl.dlsym(h, :whowhen_citation; throw_error=false)
+    fn === nothing && error("whowhen: $(ENV["WHOWHEN_LIB"]) has no whowhen_citation; rebuild libwhowhen")
+    out_ptr = Ref{Ptr{UInt8}}(C_NULL)
+    out_len = Ref{Int64}(0)
+    ccall(fn, Int64, (Ref{Ptr{UInt8}}, Ref{Int64}), out_ptr, out_len)
+    text = unsafe_string(out_ptr[], out_len[])
+    ccall(_FREE[], Int64, (Ptr{UInt8},), out_ptr[])
+    return text
 end
 
 # ------------------------------------------------------------------------------------------------

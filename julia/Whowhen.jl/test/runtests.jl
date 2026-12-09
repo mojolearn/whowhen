@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 using Test
 using Whowhen
 using CSV
@@ -98,6 +99,15 @@ _features(f::AbstractVector) = String[string(x) for x in f]
           """{"f": {"b": ["x"], "a": ["y"]}}"""
     @test W._request(Pair{String,Any}["f" => W._features_json(nothing), "g" => true]) ==
           """{"f": null, "g": true}"""
+end
+
+@testset "cite" begin
+    if !isempty(get(ENV, "WHOWHEN_LIB", ""))
+        c = W.cite()
+        @test occursin("doi           = {10.48550/arXiv.2611.34493}", c)
+        @test occursin("@software{whowhen_software,", c)
+        @test !occursin("@VERSION@", c)
+    end
 end
 
 @testset "shared cases" begin

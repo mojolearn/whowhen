@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Everything in one call.
 
     print(ww.report(df, unit="patient_id", time="hour", event="sepsis"))

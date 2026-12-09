@@ -349,15 +349,34 @@ itself a failure; the gaps say whether it matters for your task.
 
 ## Citing
 
-The method is described in:
+To cite whowhen, cite the paper: Andrew Hendel, *Auditing Identity and
+Timing Signals in Operational Logs*, 2026,
+[arXiv:2611.34493](https://arxiv.org/abs/2611.34493)
+([doi:10.48550/arXiv.2611.34493](https://doi.org/10.48550/arXiv.2611.34493),
+[CITATION.cff](CITATION.cff)).
 
-> Andrew Hendel. Auditing Identity and Timing Signals in Operational
-> Logs. 2026. Under review.
+```bibtex
+@misc{hendel2026whowhen,
+  author        = {Hendel, Andrew},
+  title         = {Auditing Identity and Timing Signals in Operational Logs},
+  year          = {2026},
+  eprint        = {2611.34493},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  doi           = {10.48550/arXiv.2611.34493},
+  url           = {https://arxiv.org/abs/2611.34493}
+}
+```
 
-The library is archived on Zenodo. This DOI always points to the newest
-version: [10.5281/zenodo.24406266](https://doi.org/10.5281/zenodo.24406266).
+To refer to the software, use the Zenodo concept DOI
+[10.5281/zenodo.24406266](https://doi.org/10.5281/zenodo.24406266),
+which resolves to the newest release.
 
-See `CITATION.cff`.
+Using a specific release? Run `whowhen --cite` to generate BibTeX with
+your exact installed version. The text comes from the compiled core, so
+every language prints the same: `whowhen.cite()` in Python,
+`whowhen_cite()` in R and MATLAB/Octave, `Whowhen.cite()` in Julia and
+`whowhen::cite()` in C++.
 
 ## License
 

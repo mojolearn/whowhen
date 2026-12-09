@@ -16,6 +16,8 @@
  *   code            double scalar: 0 = text is the report JSON, 1 = text is a refusal
  *   text            uint8 row vector: the result as UTF-8 bytes (decoded to char by the caller)
  *
+ *   text = whowhen_mex(lib_path)   the core's citation text (whowhen_citation), uint8 UTF-8
+ *
  * The library is dlopen()ed once per path and stays loaded (it loads the Mojo runtime, which must
  * not be unloaded). Plain C and the classic mx API so that both MATLAB `mex` and Octave
  * `mkoctfile --mex` compile it.
@@ -36,11 +38,13 @@ typedef int64_t (*report_fn)(const char *, int64_t, int64_t, const int64_t *, co
                              const int64_t *, int64_t, const void *, const double *,
                              const double *const *, int64_t, char **, int64_t *);
 typedef int64_t (*free_fn)(char *);
+typedef int64_t (*citation_fn)(char **, int64_t *);
 
 static char loaded_path[4096];
 static void *handle = NULL;
 static report_fn p_report = NULL;
 static free_fn p_free = NULL;
+static citation_fn p_citation = NULL; /* NULL in a libwhowhen built before whowhen_citation */
 
 static void load(const char *path)
 {
@@ -69,6 +73,7 @@ static void load(const char *path)
     handle = h;
     p_report = r;
     p_free = f;
+    p_citation = (citation_fn)dlsym(h, "whowhen_citation");
     strcpy(loaded_path, path);
 }
 
@@ -93,8 +98,28 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     int64_t out_len = 0, code;
     mxArray *text;
 
+    if (nrhs == 1) {
+        /* text = whowhen_mex(lib_path): the core's citation text (whowhen_citation) as uint8 UTF-8 */
+        if (!mxIsChar(prhs[0]))
+            mexErrMsgIdAndTxt("whowhen:args", "whowhen_mex: lib_path must be char");
+        path = mxArrayToString(prhs[0]);
+        if (path == NULL)
+            mexErrMsgIdAndTxt("whowhen:args", "whowhen_mex: cannot read lib_path");
+        load(path);
+        mxFree(path);
+        if (p_citation == NULL)
+            mexErrMsgIdAndTxt("whowhen:lib", "whowhen_mex: %s has no whowhen_citation; rebuild libwhowhen", loaded_path);
+        p_citation(&out_ptr, &out_len);
+        text = mxCreateNumericMatrix(1, (out_ptr != NULL && out_len > 0) ? (size_t)out_len : 0, mxUINT8_CLASS, mxREAL);
+        if (out_ptr != NULL && out_len > 0)
+            memcpy(mxGetData(text), out_ptr, (size_t)out_len);
+        if (out_ptr != NULL)
+            p_free(out_ptr);
+        plhs[0] = text;
+        return;
+    }
     if (nrhs != 8)
-        mexErrMsgIdAndTxt("whowhen:args", "whowhen_mex: needs 8 inputs");
+        mexErrMsgIdAndTxt("whowhen:args", "whowhen_mex: needs 8 inputs (or 1 for the citation)");
     if (nlhs > 2)
         mexErrMsgIdAndTxt("whowhen:args", "whowhen_mex: gives at most 2 outputs");
     if (!mxIsChar(prhs[0]))

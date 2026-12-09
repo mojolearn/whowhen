@@ -3,6 +3,8 @@ function build_whowhen()
 %   build_whowhen  compiles with mkoctfile --mex under GNU Octave and with mex under MATLAB, into
 %   the private/ folder next to this file. Run it once after installing or updating the package.
 %   The MEX does not link libwhowhen: it loads it at run time from WHOWHEN_LIB (see README.md).
+
+% SPDX-License-Identifier: Apache-2.0
 here = fileparts(mfilename('fullpath'));
 priv = fullfile(here, 'private');
 src = fullfile(priv, 'whowhen_mex.c');

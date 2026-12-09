@@ -533,6 +533,14 @@ int main(int argc, char** argv) {
     return 2;
   }
   int failures = self_checks();
+  {  // the core's citation: the paper's arXiv DOI and a software entry with the version
+    const std::string c = whowhen::cite();
+    const bool ok = c.find("doi           = {10.48550/arXiv.2611.34493}") != std::string::npos &&
+                    c.find("@software{whowhen_software,") != std::string::npos &&
+                    c.find("@VERSION@") == std::string::npos;
+    std::printf("%s cite\n", ok ? "PASS" : "FAIL");
+    if (!ok) ++failures;
+  }
   std::vector<fs::path> dirs;
   for (const auto& e : fs::directory_iterator(argv[1])) {
     if (e.is_directory() && fs::exists(e.path() / "args.json")) dirs.push_back(e.path());

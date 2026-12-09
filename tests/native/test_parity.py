@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The compiled core against the Python checks, report against report, bit for bit.
 
 Both engines score with the same classifier: the Python checks get a scorer that calls the same

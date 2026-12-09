@@ -6,6 +6,7 @@
 - The Python checks stay, unchanged, for Windows, Intel Macs and any custom classifier. `WHOWHEN_ENGINE=python` selects them.
 - R, Julia, MATLAB/Octave and C++ packages (`r/`, `julia/`, `matlab/`, `cpp/`) call the same core and give the same report. Each replays the shared cases in `tests/cases`.
 - mojolearn is now the classifier on Linux arm64 as well.
+- `whowhen --cite` (also `python -m whowhen --cite`) prints BibTeX for the paper (arXiv:2611.34493) and a software entry with the installed version and where to find that release's Version DOI. The text is built in the core and comes out through the C entry `whowhen_citation`, so every language prints the same: `whowhen.cite()`, R `whowhen_cite()`, Julia `Whowhen.cite()`, MATLAB/Octave `whowhen_cite`, C++ `whowhen::cite()`. A finished report and a passing `whowhen demo` end with a reminder line on stderr.
 
 ## 0.3.1
 

@@ -4,6 +4,8 @@ function s = ww_py_float(x)
 %   The shortest digits come from sprintf('%.<p>e') for the smallest p that round-trips; at an
 %   exact power of two the two may in rare cases pick a different shortest digit string than
 %   Python's correctly rounded choice (documented limitation).
+
+% SPDX-License-Identifier: Apache-2.0
 x = double(x);
 if isnan(x)
   s = 'nan'; return;
