@@ -8,6 +8,7 @@ function data = whowhen_read_csv(path)
 %   column is a cellstr with '' for missing. Floats are parsed by str2double, which is correctly
 %   rounded; pandas' default C parser is not guaranteed to be (a one-ulp difference would show).
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 txt = fileread(path);
 if numel(txt) >= 3 && all(double(txt(1:3)) == [239 187 191])

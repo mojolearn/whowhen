@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """A forecast horizon as the user writes it, read once for every language.
 

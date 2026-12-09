@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Andrew Hendel
  *
  * whowhen_mex.c -- the one MEX gateway between MATLAB / GNU Octave and libwhowhen (include/whowhen.h).
  *

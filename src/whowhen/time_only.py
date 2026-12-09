@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """Time-only baseline: how much of the task does elapsed time alone predict?
 

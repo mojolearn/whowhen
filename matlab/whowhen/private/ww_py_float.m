@@ -5,6 +5,7 @@ function s = ww_py_float(x)
 %   exact power of two the two may in rare cases pick a different shortest digit string than
 %   Python's correctly rounded choice (documented limitation).
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 x = double(x);
 if isnan(x)

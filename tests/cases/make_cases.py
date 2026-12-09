@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """Write the shared cases every language package replays: a table (table.csv), the call
 (args.json) and the core's report (expected.json, floats as exact bits). A package passes a case

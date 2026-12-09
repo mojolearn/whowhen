@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 # Reading the shared cases (tests/cases/<name>/{table.csv,args.json,expected.json} in the whowhen
 # repo) the way tests/cases/make_cases.py read them back with pandas.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 # mojo/wheels.sh -- the wheels of one release on this machine, into dist/:
 #   whowhen-X-py3-none-any.whl         the Python checks only (Windows, Intel Macs: the fallback)

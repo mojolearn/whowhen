@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 #' Check a table of repeated observations per unit for re-identification and time-order signals
 #'

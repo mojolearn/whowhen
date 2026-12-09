@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """Record-wise vs subject-wise validation and the time-only baseline: whowhen/validation.py and
 whowhen/time_only.py."""

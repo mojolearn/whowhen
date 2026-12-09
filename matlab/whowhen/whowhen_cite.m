@@ -6,6 +6,7 @@ function text = whowhen_cite(lib)
 %   lib   path of libwhowhen; default the environment variable WHOWHEN_LIB, else lib/ next to
 %         this file.
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 if nargin < 1 || isempty(lib), lib = getenv('WHOWHEN_LIB'); end
 if isempty(lib)

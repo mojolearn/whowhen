@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """Pair construction for the pair tests: whowhen/pairs.py, line for line, in the same order of
 random draws. Every function takes and returns row positions into a Frame."""

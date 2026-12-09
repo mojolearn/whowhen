@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """The classifier: mojolearn's GradientBoosting through the Mojolearn core's C library
 (capi/mojolearn_core.h), with whowhen/scorers.py's settings and its fit_score.

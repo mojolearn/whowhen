@@ -5,6 +5,7 @@ function ns = ww_iso_ns(c, name)
 %   UTC, as pandas does. Other offsets ("+02:00") and missing values are refused.
 %   Integer arithmetic only (days-from-civil, then seconds * 1e9 in int64); no datenum.
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 c = c(:);
 n = numel(c);

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """The citation whowhen answers: the paper's BibTeX entry (arXiv), then a software entry carrying THIS library's
 version and where to find that release's Version DOI on Zenodo. One text, built in the core, so every language prints

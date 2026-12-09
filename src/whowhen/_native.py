@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """The compiled core: whowhen's checks in libwhowhen, called through its C interface.
 

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """Running whowhen's independent tasks (a repeat of a test, a column set's fit).
 

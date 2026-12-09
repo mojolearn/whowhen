@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Andrew Hendel
 // SPDX-License-Identifier: Apache-2.0
 //
 // whowhen.hpp -- the C++ front end of whowhen: a header-only C++17 wrapper over the compiled core

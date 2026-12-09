@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """The table as the core receives it, the Panel (rows deduplicated and sorted) and the Frame each
 check draws from: whowhen/panel.py, line for line.

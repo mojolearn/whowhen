@@ -1,6 +1,7 @@
 function s = ww_int_dec(v)
 %WW_INT_DEC  An integer-class scalar in decimal, exactly (as Python's str() of an int).
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 if abs(double(v)) < 2^53
   s = sprintf('%d', double(v));

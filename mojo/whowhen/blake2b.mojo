@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """BLAKE2b (RFC 7693), unkeyed, for the fixed unit groups: Python's
 `int.from_bytes(hashlib.blake2b(label, digest_size=8).digest(), "big") % n_groups`."""

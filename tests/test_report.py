@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """Forecast horizon, temporal split, time-only baseline, one call."""
 import numpy as np

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """NumPy's default generator, bit for bit: `np.random.default_rng(seed)` and `default_rng([a, b])`.
 

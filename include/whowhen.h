@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Andrew Hendel
  *
  * whowhen.h -- the whowhen core (libwhowhen) as a plain C library.
  *

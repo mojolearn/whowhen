@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """AUC and cluster-bootstrap intervals."""
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """The core's random generator, hash and numerics against numpy, hashlib and scikit-learn: every
 value bit for bit. Needs libwhowhen (WHOWHEN_LIB, or build/libwhowhen.* of this checkout)."""

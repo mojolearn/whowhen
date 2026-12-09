@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 # mojo/build.sh -- build libwhowhen (build/libwhowhen.{dylib,so}) with this repository's pixi toolchain
 # (pixi.toml: Mojo 1.2.0), or run it as `pixi run build`.

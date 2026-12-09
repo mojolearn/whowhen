@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Andrew Hendel
 // SPDX-License-Identifier: Apache-2.0
 //
 // Replays the shared cases in tests/cases through whowhen.hpp and libwhowhen: for each case

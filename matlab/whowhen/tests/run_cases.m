@@ -10,6 +10,7 @@
 %   A script (not a function) so run() works on it; helpers live in this folder as
 %   whowhen_read_csv.m and whowhen_compare.m. Its variables carry the prefix ww_.
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 ww_here = fileparts(mfilename('fullpath'));
 [~, ww_me] = fileparts(mfilename('fullpath'));

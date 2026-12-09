@@ -4,6 +4,7 @@ function build_whowhen()
 %   the private/ folder next to this file. Run it once after installing or updating the package.
 %   The MEX does not link libwhowhen: it loads it at run time from WHOWHEN_LIB (see README.md).
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 here = fileparts(mfilename('fullpath'));
 priv = fullfile(here, 'private');

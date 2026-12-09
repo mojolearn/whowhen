@@ -2,6 +2,7 @@ function msgs = whowhen_compare(got, want, path)
 %WHOWHEN_COMPARE  Every difference between two decoded reports, member by member; doubles must
 %   be equal bit for bit (NaN payloads and the sign of zero included). Empty = equal.
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 msgs = {};
 if ~strcmp(class(got), class(want))

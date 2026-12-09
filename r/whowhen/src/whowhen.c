@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Andrew Hendel
  *
  * whowhen.c -- the R package's shim over libwhowhen (include/whowhen.h in the whowhen repo).
  *

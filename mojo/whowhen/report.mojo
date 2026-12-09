@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """Everything in one call: whowhen/report.py's `report`, from a Table and the request's options to
 the report as JSON. The parts run in report.py's order with its skip rules and messages; a part

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """The whowhen library: whowhen's checks behind a plain C interface (include/whowhen.h).
 

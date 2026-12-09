@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """AUC and the unit-cluster bootstrap: whowhen/_stats.py.
 

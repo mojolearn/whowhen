@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 # Every shared case: the R package's report on the case's table equals the core's report the
 # case recorded, member for member and bit for bit (identical() on the doubles' bits, so NaN

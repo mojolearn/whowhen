@@ -2,6 +2,7 @@ function b = ww_utf8(s)
 %WW_UTF8  The UTF-8 bytes of a char row as a uint8 row. Octave keeps char as UTF-8 bytes already;
 %   MATLAB keeps UTF-16 code units and converts with unicode2native.
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 s = s(:)';
 if isempty(s)

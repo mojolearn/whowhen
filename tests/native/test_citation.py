@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Andrew Hendel
 # SPDX-License-Identifier: Apache-2.0
 """The citation text: the core's (whowhen_citation) and the Python package's copy are the same bytes,
 and every command shows it. Needs libwhowhen (WHOWHEN_LIB or build/) and MOJOLEARN_CORE_LIB for the

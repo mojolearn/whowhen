@@ -7,6 +7,7 @@ function v = whowhen_decode(v)
 %
 %   rep = whowhen_decode(jsondecode(text))
 
+% SPDX-FileCopyrightText: 2026 Andrew Hendel
 % SPDX-License-Identifier: Apache-2.0
 if ischar(v)
   if numel(v) == 20 && strncmp(v, 'f64:', 4)
